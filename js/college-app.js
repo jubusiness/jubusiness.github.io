@@ -3083,7 +3083,9 @@ window.storage={get:function(k){return Promise.resolve(m.has(k)?{key:k,value:m.g
   const piiBlock = (what) => { if (PS.view) throw new Error('وضع عرض الأسماء: الحفظ معطّل (' + what + '). أوقف العرض من «الإعدادات ← الترميز المؤقت».'); };
   const piiSwap = (on) => { const M = new Map((PS.key ? PS.key.fac : []).map((f) => [f.id, f])); (S.faculty || []).forEach((f) => { const k = M.get(f.id); if (!k) return; if (on) { f._code = f.name_ar; f._emp = f.employee_no; f.name_ar = k.name_ar; f.employee_no = k.emp_real; } else if (f._code) { f.name_ar = f._code; f.employee_no = f._emp; delete f._code; delete f._emp; } }); };
   C.psLoadKey = (btn) => busy(btn, async () => { await psLib(); PS.key = await psReadKey(); PS.maps = null; toast('حُمِّل المفتاح في هذا المتصفح فقط (يزول بإغلاق الصفحة): الاستيراد يحوّل الأسماء إلى رموز.'); refresh(); });
-  C.psUnloadKey = () => { if (PS.view) piiSwap(false); PS.key = null; PS.maps = null; PS.view = false; toast('أُزيل المفتاح من هذا المتصفح.'); refresh(); };
+  /* يُحفظ الملف المختار في ذاكرة الصفحة، فلا يضيع إن أُعيد رسم الصفحة قبل «تحضير» */
+  C.psKeyPick = (el) => { PS.keyFile = el.files[0] || null; };
+  C.psUnloadKey = () => { if (PS.view) piiSwap(false); PS.keyFile = null; PS.key = null; PS.maps = null; PS.view = false; toast('أُزيل المفتاح من هذا المتصفح.'); refresh(); };
   C.psView = (on) => { if (on && !PS.key) return toast('حمّل المفتاح أولًا.', true); PS.view = !!on; piiSwap(PS.view); refresh(); };
   function pgPseudo() {
     if (!isAdmin()) return '<div class="panel">هذه الصفحة لمدير النظام.</div>';
@@ -3091,7 +3093,7 @@ window.storage={get:function(k){return Promise.resolve(m.has(k)?{key:k,value:m.g
     return `<div class="panel"><h2>الترميز المؤقت للبيانات الشخصية</h2>
       <p class="small">تُستبدل أسماء الأعضاء والطلاب وأرقامهم بالرموز (F0001، S00001، O0001)، وتُفرَّغ الجوالات وروابط المحركات البحثية، ويبقى البريد. الحسابات لا تُمس. المفتاح وسجل الإرجاع على جهازك فقط في ملف مشفّر، ولا يُرفعان.</p>
       <p><b>الحالة:</b> ${st.on ? '<span class="tag bad">البيانات مرمَّزة</span>' : '<span class="tag">الأسماء الأصلية</span>'}${st.at ? ' <span class="small muted">منذ ' + esc(fmtDT(st.at)) + '</span>' : ''}</p>
-      <label class="f">ملف المفتاح (Excel، من الملف المشفّر)<input type="file" id="psK" accept=".xlsx"></label>
+      <label class="f">ملف المفتاح (Excel، من الملف المشفّر)<input type="file" id="psK" accept=".xlsx" onchange="C.psKeyPick(this)"></label>
       <div class="row" style="margin-top:10px;gap:8px;flex-wrap:wrap"><button class="btn" onclick="C.psLoadKey(this)">${icon('key')}تحميل المفتاح محليًا</button>
         ${PS.key ? (PS.view ? `<button class="btn pri" onclick="C.psView(false)">إيقاف عرض الأسماء</button>` : `<button class="btn" onclick="C.psView(true)">عرض الأسماء مؤقتًا (دون حفظ)</button>`) + `<button class="btn" onclick="C.psUnloadKey()">إزالة المفتاح من المتصفح</button>` : ''}
         <span class="small ${PS.key ? 'ok' : 'muted'}">${PS.key ? 'المفتاح محمَّل في هذا المتصفح: الاستيراد يحوّل الأسماء والأرقام إلى رموز.' : 'المفتاح غير محمَّل: أثناء الترميز يُرفض أي ملف فيه أسماء أو أرقام حقيقية.'}</span></div>
@@ -3108,7 +3110,7 @@ window.storage={get:function(k){return Promise.resolve(m.has(k)?{key:k,value:m.g
       <div class="panel"><div id="psOut" class="small">اختر ملف المفتاح ثم «تحضير».</div></div>`;
   }
   const psReadKey = async () => {
-    const f = $('#psK').files[0]; if (!f) throw new Error('اختر ملف المفتاح.'); if (!window.XLSX) throw new Error('مكتبة Excel لم تُحمَّل.');
+    const el = $('#psK'); const f = (el && el.files[0]) || PS.keyFile; if (!f) { if (PS.key) return PS.key; throw new Error('اختر ملف المفتاح.'); } if (!window.XLSX) throw new Error('مكتبة Excel لم تُحمَّل.');
     const wb = XLSX.read(await f.arrayBuffer(), { piiRaw: true }); const sh = {}; wb.SheetNames.forEach((n) => { sh[n] = XLSX.utils.sheet_to_json(wb.Sheets[n], { defval: '', raw: false }); });
     const key = PSEUDO.buildKey(sh); if (!key.fac.length || !key.owner) throw new Error('الملف ليس مفتاح الترميز (لا ورقة «الأعضاء» أو لا F0001).'); return key;
   };
