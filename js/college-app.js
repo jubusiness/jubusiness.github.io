@@ -3030,7 +3030,7 @@ window.storage={get:function(k){return Promise.resolve(m.has(k)?{key:k,value:m.g
   /* الترميز المؤقت للبيانات الشخصية (تعميم مكتب إدارة البيانات 1448/05/23هـ؛ database/79_pseudonymize_support.sql)
      المفتاح وسجل الإرجاع يُقرآن من جهاز المدير ولا يُرفعان. يُرسل للقاعدة فقط ما تغيّر من خلايا (القيم المرمَّزة عند الترميز، والأصلية عند الإرجاع). */
   const PS = { key: null, plan: null, log: null, maps: null, view: false };
-  const psLib = () => window.PSEUDO ? Promise.resolve() : new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'js/college-pseudo.js?v=20261111c'; s.onload = res; s.onerror = () => rej(new Error('تعذر تحميل أداة الترميز.')); document.head.appendChild(s); });
+  const psLib = () => window.PSEUDO ? Promise.resolve() : new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'js/college-pseudo.js?v=20261209a'; s.onload = res; s.onerror = () => rej(new Error('تعذر تحميل أداة الترميز.')); document.head.appendChild(s); });
   const psPks = () => Object.fromEntries(BK);
 
   /* المرحلة 5: حماية الاستيراد أثناء الترميز، وتنبيه التعميم، ووضع عرض الأسماء محليًا */
@@ -3098,7 +3098,9 @@ window.storage={get:function(k){return Promise.resolve(m.has(k)?{key:k,value:m.g
       <p class="small muted">يبقى المفتاح في ذاكرة الصفحة فقط ويزول بإغلاقها أو إعادة تحميلها؛ لا يُحفظ ولا يُرفع. وفي عرض الأسماء يُعطَّل كل حفظ في الموقع والبرامج.</p></div>
       <div class="grid2"><div class="panel"><h2>1. الترميز</h2>
         <p class="small">قبله: نسخة شاملة جديدة من «النسخ الاحتياطي». يُحضَّر الترميز في متصفحك، ثم تنزّل سجل الإرجاع وتضعه في الملف المشفّر، ثم يُطبَّق.</p>
-        <div class="row"><button class="btn" onclick="C.psPrep('code', this)">تحضير الترميز</button><button class="btn" id="psLogBtn" disabled onclick="C.psSaveLog()">تنزيل سجل الإرجاع</button><button class="btn pri" id="psGoC" disabled onclick="C.psApply(this)">تطبيق الترميز</button></div></div>
+        <div class="row"><button class="btn" onclick="C.psPrep('code', this)">تحضير الترميز</button><button class="btn" id="psLogBtn" disabled onclick="C.psSaveLog()">تنزيل سجل الإرجاع</button><button class="btn pri" id="psGoC" disabled onclick="C.psApply(this)">تطبيق الترميز</button></div>
+        ${st.on ? `<p class="small" style="margin-top:10px"><b>ترميز تكميلي:</b> أرقام الأعضاء الوظيفية في بيانات أداة الجداول (الترميز الأول لم يشملها). يُحضَّر ثم يُنزَّل سجل إرجاع ثالث ثم يُطبَّق بالأزرار نفسها.</p>
+        <div class="row"><button class="btn" onclick="C.psPrep('sch', this)">تحضير الترميز التكميلي</button></div>` : ''}</div>
       <div class="panel"><h2>2. الإرجاع</h2>
         <p class="small">يعيد كل خلية لم تتغير منذ الترميز كما كانت حرفيًا من سجل الإرجاع، وما أُضيف أو عُدّل بعده يُرجَع بالمفتاح.</p>
         <label class="f">سجل الإرجاع (JSON؛ إن كان الترميز على دفعتين فاختر الملفين معًا)<input type="file" id="psL" accept=".json" multiple></label>
@@ -3135,13 +3137,19 @@ window.storage={get:function(k){return Promise.resolve(m.has(k)?{key:k,value:m.g
       PS.plan = { mode, ops, saved: false };
       out.innerHTML = `<p>سيُرمَّز ${E.n.cells} خلية في ${E.n.rows} صفًا. الخطوة التالية: <b>تنزيل سجل الإرجاع</b> ووضعه في الملف المشفّر؛ ثم يُفتح زر التطبيق.</p>` + psSummary(ops);
       $('#psLogBtn').disabled = false;
+    } else if (mode === 'sch') {
+      /* ترميز تكميلي: أرقام الأعضاء في بيانات أداة الجداول (sch.*) بعد الترميز الأول */
+      if (!(S.settings.pseudo || {}).on) throw new Error('الترميز التكميلي بعد الترميز الأول فقط.');
+      const E = PSEUDO.encodeSch(cur, PS.key, psPks()); PS.log = E.log; const ops = psDiffOps(cur, E.coded);
+      if (!E.n.cells) { out.innerHTML = `<p>لا أرقام حقيقية معروفة في بيانات أداة الجداول.${E.n.unmapped ? ' أرقام لا يعرفها المفتاح: ' + E.n.unmapped + '.' : ''}</p>`; return; }
+      PS.plan = { mode, ops, saved: false };
+      out.innerHTML = `<p>سيُرمَّز ${E.n.values} رقمًا (${E.n.people} شخصًا) في ${E.n.cells} مفتاحًا من بيانات أداة الجداول.${E.n.unmapped ? ' <b class="bad">أرقام لا يعرفها المفتاح وتبقى: ' + E.n.unmapped + '</b>.' : ''} الخطوة التالية: <b>تنزيل سجل الإرجاع</b> (سجل ثالث) ووضعه في الملف المشفّر مع السجلين السابقين؛ ثم يُفتح زر التطبيق.</p>` + psSummary(ops);
+      $('#psLogBtn').disabled = false;
     } else {
       const fs = [...$('#psL').files]; if (!fs.length) throw new Error('اختر سجل الإرجاع.');
-      /* أكثر من سجل (ترميز على دفعتين): يُدمج بترتيب التاريخ، والأحدث يغلب للخلية نفسها */
+      /* أكثر من سجل (ترميز على دفعات): يُدمج بترتيب التاريخ ويُربط ما رُمِّز مرتين (الأصل الأول ← المرمَّز الأخير) */
       const logs = []; for (const f of fs) { const l = JSON.parse(await f.text()); if (l.format !== 'jouf-pseudo-log') throw new Error('«' + f.name + '» ليس سجل إرجاع.'); logs.push(l); }
-      logs.sort((a, b) => String(a.at).localeCompare(String(b.at)));
-      const cells = new Map(); logs.forEach((l) => l.cells.forEach((c) => cells.set(c.t + '\u0001' + c.pk + '\u0001' + c.col, c)));
-      const log = { format: 'jouf-pseudo-log', cells: [...cells.values()], deleted: logs.flatMap((l) => l.deleted || []) };
+      const log = PSEUDO.mergeLogs(logs);
       const R = PSEUDO.decode(cur, PS.key, log, psPks()); const ops = psDiffOps(cur, R.restored);
       PS.plan = { mode, ops };
       out.innerHTML = `<p>يعود ${R.n.exact} خلية كما كانت حرفيًا، و${R.n.rowsBack} صفًا محذوفًا. خلايا تغيّرت بعد الترميز (تُرجَع بالمفتاح): ${R.n.changedSince}؛ وبيانات جديدة فيها رموز: ${R.n.newData}.</p>` + psSummary(ops);
@@ -3150,14 +3158,14 @@ window.storage={get:function(k){return Promise.resolve(m.has(k)?{key:k,value:m.g
   });
   C.psSaveLog = () => { if (!PS.log) return; save('سجل-الإرجاع-' + stamp() + '.json', JSON.stringify(PS.log), 'application/json'); PS.plan.saved = true; $('#psGoC').disabled = false; toast('ضع سجل الإرجاع في الملف المشفّر مع المفتاح، ثم احذف النسخة غير المشفّرة.'); };
   C.psApply = (btn) => busy(btn, async () => {
-    const P = PS.plan; if (!P) return; if (P.mode === 'code' && !P.saved) return toast('نزّل سجل الإرجاع أولًا.', true);
-    const ok = await confirmBox(P.mode === 'code' ? 'تطبيق الترميز' : 'تطبيق الإرجاع', `<p>${P.mode === 'code' ? 'ستُستبدل الأسماء والأرقام بالرموز في قاعدة البيانات.' : 'ستعود الأسماء والأرقام الأصلية.'} هل أخذت نسخة شاملة اليوم؟</p>`, 'تطبيق');
+    const P = PS.plan; if (!P) return; if (P.mode !== 'back' && !P.saved) return toast('نزّل سجل الإرجاع أولًا.', true);
+    const ok = await confirmBox(P.mode !== 'back' ? 'تطبيق الترميز' : 'تطبيق الإرجاع', `<p>${P.mode !== 'back' ? 'ستُستبدل الأسماء والأرقام بالرموز في قاعدة البيانات.' : 'ستعود الأسماء والأرقام الأصلية.'} هل أخذت نسخة شاملة اليوم؟</p>`, 'تطبيق');
     if (!ok) return; const out = $('#psOut'); let n = 0, errs = 0;
     const send = async (t, mode, keys, rows) => { let batch = [], size = 0; const go = async () => { if (!batch.length) return; try { n += await D.rpc('pseudo_apply', { p_table: t, p_mode: mode, p_pk: keys, p_rows: batch }); } catch (e) { errs++; out.insertAdjacentHTML('beforeend', `<div class="bad">${esc(t)}: ${esc(pgErr(e))}</div>`); } batch = []; size = 0; };
       for (const r of rows) { const s = JSON.stringify(r).length; if (size + s > 400000) await go(); batch.push(r); size += s; } await go(); };
     for (const o of P.ops) { out.insertAdjacentHTML('beforeend', `<div>${esc(o.t)}…</div>`); await send(o.t, 'delete', o.keys, o.del); await send(o.t, 'update', o.keys, o.upd); await send(o.t, 'insert', o.keys, o.ins); }
     try { await D.rpc('pseudo_finish'); } catch (e) { errs++; out.insertAdjacentHTML('beforeend', `<div class="bad">المؤشرات: ${esc(pgErr(e))}</div>`); }
-    try { await D.rpc('pseudo_mark', { p_on: P.mode === 'code', p_note: P.mode === 'code' ? 'ترميز' : 'إرجاع' }); } catch (e) { errs++; out.insertAdjacentHTML('beforeend', `<div class="bad">علامة الترميز: ${esc(pgErr(e))} (نفّذ database/80_pseudo_mark_fix.sql)</div>`); }
+    try { await D.rpc('pseudo_mark', { p_on: P.mode !== 'back', p_note: P.mode === 'sch' ? 'ترميز تكميلي: أرقام أداة الجداول' : P.mode === 'code' ? 'ترميز' : 'إرجاع' }); } catch (e) { errs++; out.insertAdjacentHTML('beforeend', `<div class="bad">علامة الترميز: ${esc(pgErr(e))} (نفّذ database/80_pseudo_mark_fix.sql)</div>`); }
     PS.plan = null; PS.log = null; out.insertAdjacentHTML('beforeend', `<p class="${errs ? 'bad' : ''}"><b>انتهى: ${n} صفًا${errs ? '، و' + errs + ' خطأ' : ''}.</b> نفّذ check_coding_counts.sql وقارن بأعداد ن0.</p>`);
     if (!errs) await C.reload(); else { qcClear(); toast("انتهى مع أخطاء؛ انظر الأسطر الحمراء.", true); }
   });

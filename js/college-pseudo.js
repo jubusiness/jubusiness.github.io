@@ -211,8 +211,86 @@
     if (v && typeof v === 'object') { const o = {}; for (const k of Object.keys(v)) o[k] = decodeDeep(v[k], R); return o; }
     return v;
   }
+  /* ===== ترميز تكميلي (2026-12-09): أرقام الأعضاء داخل بيانات أداة الجداول (sch.*) =====
+     الترميز الأول عامل بيانات البرامج نصًّا، فبقي الرقم الوظيفي في instId (والمعرّفات لا تُمس).
+     هنا: raw.ID[رمز F].instId = الرقم الوظيفي المرمَّز لذلك العضو، وraw.ID[رمز O].instId = الرمز O نفسه (لا رقم مرمَّز لمن خارج السجل)،
+     وأي حقل رقم (instId/id/empId/empNo/employee_no) قيمته رقم وظيفي حقيقي معروف في المفتاح ← رقمه المرمَّز.
+     السجل يحفظ الخلية كاملة، و empMap {المرمَّز: الأصلي} للإرجاع إن تغيّرت الخلية بعد الترميز. */
+  const SCH_NUM_KEYS = /^(instId|id|empId|empNo|employee_no)$/;
+  const isSchKey = (k) => /^sch\./.test(String(k || ''));
+  function schCode(obj, key, em, st) {
+    const byCode = new Map(key.fac.filter((f) => f.emp).map((f) => [f.code, f.emp]));
+    const byReal = new Map(key.fac.filter((f) => f.emp_real && f.emp).map((f) => [String(f.emp_real).trim(), f.emp]));
+    const put = (orig, coded) => { if (orig == null || orig === '' || same(orig, coded)) return orig; em[coded] = orig; st.n++; return coded; };
+    const walk = (v, skipInst) => {
+      if (Array.isArray(v)) return v.map((x) => walk(x));
+      if (!v || typeof v !== 'object') return v;
+      const o = {};
+      for (const k of Object.keys(v)) {
+        let x = v[k];
+        if (skipInst && k === 'instId') { o[k] = x; continue; }
+        if (x && typeof x === 'object' && !Array.isArray(x) && /^[FO]\d{4}$/.test(k) && 'instId' in x) {
+          x = Object.assign({}, x);
+          const c = k[0] === 'F' ? byCode.get(k) : k;
+          if (c) x.instId = put(x.instId, c); else if (x.instId !== '' && x.instId != null) st.unmapped++;
+          o[k] = walk(x, true); continue;
+        }
+        if ((typeof x === 'string' || typeof x === 'number') && SCH_NUM_KEYS.test(k)) {
+          const s = String(x).trim();
+          if (/^\d{3,10}$/.test(s)) { if (byReal.has(s)) x = put(x, byReal.get(s)); else if (k === 'instId') st.unmapped++; }
+          o[k] = x;
+        } else o[k] = walk(x);
+      }
+      return o;
+    };
+    return walk(obj);
+  }
+  function schDecode(obj, em) {
+    const walk = (v) => {
+      if (Array.isArray(v)) return v.map(walk);
+      if (!v || typeof v !== 'object') return v;
+      const o = {}; for (const k of Object.keys(v)) { const x = v[k]; o[k] = (SCH_NUM_KEYS.test(k) && (typeof x === 'string' || typeof x === 'number') && Object.prototype.hasOwnProperty.call(em, String(x))) ? em[String(x)] : walk(x); }
+      return o;
+    };
+    return walk(obj);
+  }
+  function encodeSch(backup, key, pks) {
+    const em = {}; const st = { n: 0, unmapped: 0 }; const cells = []; const keys = (pks.org_app_data || 'key').split(',');
+    const coded = clone(backup); let rows = 0;
+    for (const row of coded.tables.org_app_data || []) {
+      if (!isSchKey(row.key) || typeof row.value !== 'string') continue;
+      let j; try { j = JSON.parse(row.value); } catch (e) { continue; }
+      const before = st.n; const c = JSON.stringify(schCode(j, key, em, st));
+      if (st.n > before) { cells.push({ t: 'org_app_data', pk: pk(row, keys), col: 'value', orig: row.value, coded: c }); row.value = c; rows++; }
+    }
+    coded.pseudo = { at: new Date().toISOString(), from: backup.at, note: 'ترميز تكميلي: أرقام الأعضاء في بيانات أداة الجداول' };
+    return { coded, log: { format: 'jouf-pseudo-log', v: 1, kind: 'sch-ids', at: coded.pseudo.at, cells, deleted: [], empMap: em }, n: { cells: cells.length, rows, values: st.n, people: Object.keys(em).length, unmapped: st.unmapped } };
+  }
+  /* قيمة org_app_data لمفتاح sch.*: إرجاع الأرقام بـ empMap ثم الأسماء بالمفتاح */
+  function decodeSchText(s, R, em) {
+    let x = s; if (em && Object.keys(em).length) { try { x = JSON.stringify(schDecode(JSON.parse(s), em)); } catch (e) { x = s; } }
+    return decodeText(x, R);
+  }
+  /* دمج سجلات الإرجاع بترتيب التاريخ: إن كانت الخلية في سجل لاحق قيمتها الأصلية = المرمَّزة في السابق، يُربطان (الأصل الأول ← المرمَّز الأخير)؛
+     وإلا يغلب اللاحق ويُعلَّم أن الأصل نفسه يُرجَع بالمفتاح بعد استعادته (تغيّر بين الدفعتين). */
+  function mergeLogs(logs) {
+    logs = logs.slice().sort((a, b) => String(a.at).localeCompare(String(b.at)));
+    const cells = new Map(); const em = {};
+    for (const l of logs) {
+      Object.assign(em, l.empMap || {});
+      for (const c of l.cells) {
+        const k = c.t + '\u0001' + c.pk + '\u0001' + c.col; const e = cells.get(k);
+        if (!e) cells.set(k, c);
+        else if (same(e.coded, c.orig)) cells.set(k, Object.assign({}, c, { orig: e.orig, origDecode: !!e.origDecode }));
+        else cells.set(k, Object.assign({}, c, { origDecode: true }));
+      }
+    }
+    return { format: 'jouf-pseudo-log', cells: [...cells.values()], deleted: logs.flatMap((l) => l.deleted || []), empMap: em };
+  }
+
   function decode(current, key, log, pks) {
-    const R = revSubs(key); const out = clone(current);
+    const R = revSubs(key); const out = clone(current); const EM = log.empMap || {};
+    const dec = (t, row, v) => (t === 'org_app_data' && isSchKey(row.key) && typeof v === 'string' ? decodeSchText(v, R, EM) : decodeDeep(v, R));
     const idx = new Map(log.cells.map((c) => [c.t + '\u0001' + c.pk + '\u0001' + c.col, c]));
     const n = { exact: 0, changedSince: 0, newData: 0, rowsBack: 0, conflicts: [] };
     for (const t of Object.keys(out.tables)) {
@@ -224,16 +302,16 @@
           if (keys.includes(col)) continue;
           const e = idx.get(t + '\u0001' + p + '\u0001' + col);
           if (e) {
-            if (same(row[col], e.coded)) { row[col] = e.orig; n.exact++; }
+            if (same(row[col], e.coded)) { row[col] = e.origDecode ? dec(t, row, e.orig) : e.orig; n.exact++; }
             else if (isObj(row[col]) && isObj(e.coded) && isObj(e.orig)) {
               /* كائن JSON تغيّر جزء منه بعد الترميز (مثل حالة الترميز في الإعدادات): كل مفتاح لم يتغير يعود حرفيًا، والمتغير بالمفتاح */
               const cur = row[col]; const o = {}; let fuzzy = false;
               for (const k of Object.keys(cur)) { if (k in e.coded && same(cur[k], e.coded[k])) o[k] = k in e.orig ? e.orig[k] : cur[k]; else { o[k] = decodeDeep(cur[k], R); if (k in e.coded) fuzzy = true; } }
               for (const k of Object.keys(e.orig)) if (!(k in cur) && !(k in e.coded)) o[k] = e.orig[k];
               row[col] = o; if (fuzzy) { n.changedSince++; n.conflicts.push(t + ' / ' + col); } else n.exact++;
-            } else { row[col] = decodeDeep(row[col], R); n.changedSince++; n.conflicts.push(t + ' / ' + col); }
+            } else { row[col] = dec(t, row, row[col]); n.changedSince++; n.conflicts.push(t + ' / ' + col); }
           }
-          else { const d = decodeDeep(row[col], R); if (!same(d, row[col])) { row[col] = d; n.newData++; } }
+          else { const d = dec(t, row, row[col]); if (!same(d, row[col])) { row[col] = d; n.newData++; } }
         }
       }
     }
@@ -307,5 +385,5 @@
     return Object.entries(out).map(([k, o]) => ({ k, n: o.n, distinct: o.vals.size, withCode: o.coded })).sort((a, b) => b.n - a.n);
   }
 
-  G.PSEUDO = { findOthers, progStudents, where, buildKey, buildSubs, encode, decode, scan, diff, codeText, norm };
+  G.PSEUDO = { findOthers, progStudents, where, buildKey, buildSubs, encode, encodeSch, mergeLogs, decode, scan, diff, codeText, norm };
 })(typeof window !== 'undefined' ? window : globalThis);
