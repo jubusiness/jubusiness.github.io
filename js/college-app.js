@@ -338,6 +338,7 @@
     if (S.me && SET_PAGES.includes(page) && !canSettings()) { toast('الإعدادات لمدير النظام ومن يحدده.', true); page = 'home'; opts = {}; }
     if (page === 'committees') { page = isAdmin() ? 'org' : 'memberships'; opts = {}; }   /* صفحة «اللجان» أُلغيت بطلب المالك (2026-11-08): المدير إلى الهيكل التنظيمي، وغيره إلى العضوية في الوحدات واللجان */
     if (S.me && STRUCT_PAGES.includes(page) && !isAdmin()) { page = 'home'; opts = {}; }   /* صفحات الهيكل التنظيمي لمدير النظام فقط (2026-11-05) */
+    if (page === 'honor' && S.me && !canHonor()) { page = 'home'; opts = {}; }   /* قائمة العميد للعميد والوكلاء ومدير النظام؛ والرابط المباشر لغيرهم يفتح الرئيسية */
     if (page === 'org' && ORG.dirty && VIEW.page === 'org' && !(opts && opts.force)) { if (!window.confirm('في الجهة المحددة تغييرات لم تُحفظ. هل تريد تجاهلها؟')) return; ORG.dirty = false; }
     if (VIEW.page === 'app' && page !== 'app' && window.__CAPP && window.__CAPP.busy()) { if (!window.confirm('لم يكتمل حفظ بيانات البرنامج بعد. هل تغادر؟')) return; }
     if (page === 'advising') { page = 'mine'; opts = { tab: 'adv' }; }   /* الإرشاد تبويب في «مهامي» */
