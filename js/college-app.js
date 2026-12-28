@@ -50,6 +50,11 @@
     if (o.lte) for (const k in o.lte) q = q.lte(k, o.lte[k]);
     return q;
   };
+  /* الروابط البحثية التجريبية (الملف 85) محفوظة بنطاق demo.invalid حتى لا ترتبط بعنوان الموقع، وتُعرض رابطًا لصفحة «ملف بحثي تجريبي» داخله */
+  const DEMO_RES = /https:\/\/demo\.invalid\/research\/([a-z0-9]+)\/([a-z]+)/g;
+  const demoLinks = (d) => { if (!d || typeof d !== 'object') return d; const j = JSON.stringify(d); return j.includes('demo.invalid/research/') ? JSON.parse(j.replace(DEMO_RES, (m, u, e) => location.origin + location.pathname + '#research=' + u + '/' + e)) : d; };
+  const demoUnlink = (v) => String(v).replace(/^.*#research=([a-z0-9]+)\/([a-z]+)$/, 'https://demo.invalid/research/$1/$2');
+  const DEMO_RPC = new Set(['research_links', 'faculty_dash']);
   const D = {
     async select(t, o) {
       if (DEMO) return DM().select(t, o);
@@ -68,7 +73,7 @@
     async upsert(t, row) { if (DEMO) return DM().upsert(t, row); return chk(await sb.from(t).upsert(row).select()); },
     async update(t, patch, o) { if (DEMO) return DM().update(t, patch, o); const d = chk(await applyQ(sb.from(t).update(patch), o).select()); if (!d || !d.length) throw new Error(pgErr({ message: 'row-level security' })); return d; },
     async remove(t, o) { if (DEMO) return DM().remove(t, o); return chk(await applyQ(sb.from(t).delete(), o).select()); },
-    async rpc(n, a) { if (DEMO) { try { return await DM().rpc[n](a || {}); } catch (e) { throw new Error(pgErr(e)); } } return chk(await sb.rpc(n, a || {})); },
+    async rpc(n, a) { if (DEMO) { try { return await DM().rpc[n](a || {}); } catch (e) { throw new Error(pgErr(e)); } } const r = chk(await sb.rpc(n, a || {})); return DEMO_RPC.has(n) ? demoLinks(r) : r; },
     /* حسابات الطلاب: دالة منفصلة، ولا مفتاح خادم في الموقع */
     async stu(body) {
       if (DEMO) return DM().fn('student', body);
@@ -300,7 +305,7 @@
   const NAV_OF = { pseudo: 'settings', statsex: 'settings', advunit: 'settings', mgvis: 'settings', progcat: 'settings', sources: 'settings', positions: 'settings', myschedule: 'mine', mycomms: 'memberships', matrix: 'settings', org: 'settings', faculty: 'settings', courses: 'settings', accounts: 'settings', audit: 'settings', apps: 'settings', ann: 'settings', backup: 'settings', identity: 'settings', general: 'settings', assist: 'settings', forms: 'settings', track: 'settings', perms: 'settings', ws: 'units', files: 'tasks', notifs: 'home', search: 'home' };
   const navOfUnit = (u) => !u ? 'home' : u.kind === 'unit' ? 'units' : u.kind === 'committee' ? 'memberships' : u.kind === 'department' ? 'depts' : u.id === rootId() ? 'college' : u.kind === 'leadership' ? 'vices' : 'college';
   function renderShell() {
-    const st = S.settings; applyTheme(st.theme);
+    const st = S.settings; applyTheme(st.theme); demoTag(st.demoBadge);
     $('#brand').innerHTML = `<img src="${attr(st.logo || LOGO_IMG)}" alt="" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'"><span class="emb" style="display:none">${emblem()}</span><div><b>${esc(st.university || 'جامعة الجوف')}</b><span dir="ltr">${esc(st.universityEn || 'Jouf University')}</span></div>`;
     const roleTxt = isAdmin() ? 'مدير النظام' : leadTitle() ? leadTitle() : (S.me.faculty_id ? 'عضو هيئة التدريس' : 'مستخدم');
     const ini = (S.me.name || '؟').replace(/^(د|أ|م)\.\s*/, '').trim().charAt(0);
@@ -1056,7 +1061,7 @@
   async function pgMine() {
     mineCss(); if (!myFac()) return '<div class="empty">حسابك غير مرتبط بسجل عضو هيئة تدريس. يربطه مدير النظام.</div>';
     const t0 = curTerm(); if (t0 && viewRole() !== 'staff') D.rpc('dept_followup', { p_term: t0.id }).catch(() => {});   /* لوحة المتابعة بالتوازي مع البيانات */
-    const { sc } = await mineData(); navBadge(); bellCount(); const cols = reqCols();
+    const { sc, reqs } = await mineData(); navBadge(); bellCount(); const cols = reqCols();
     const v = sc.term ? await approvedOf(sc.term.id).catch(() => null) : null, secs0 = v ? await D.select('sections', { eq: { version_id: v.id }, cols: 'id,students' }).catch(() => []) : [], stu = Object.fromEntries(secs0.map((x) => [x.id, x.students]));
     const TONE = { late: 'bad', ok: 'ok', wait: 'wait', none: 'none' }, TXT = { late: 'فيه نقص', ok: 'مكتمل', wait: 'قيد العمل', none: 'لم يبدأ' };
     const cards = sc.my.map((c) => { const r = c.role, secs = r.teacher ? c.sections.filter((x) => r.sections.includes(x.id)) : c.sections, st = cols.map((col) => ({ col, s: colState(c, col), a: colApp(col), now: reqNow(c, col) }));
@@ -1068,7 +1073,10 @@
     const N = cards.length, cnt = (s) => cards.filter((x) => x.state === s).length, stuAll = cards.reduce((a, x) => a + x.n, 0), secAll = cards.reduce((a, x) => a + x.secs, 0), lateN = cards.filter((x) => x.state === 'late').length, nowN = S.mineN || 0, pc = (a, b) => b ? a / b * 100 : 0;
     const list = cards.filter((x) => MF.f === 'now' ? x.now : MF.f === 'late' ? x.state === 'late' : MF.f === 'coord' ? x.r.coordinator : MF.f === 'teach' ? x.r.teacher : true);
     const fb = (k, t, n) => `<button class="btn sm ${MF.f === k ? 'pri' : ''}" onclick="C.mineF('${k}')">${t} (${n})</button>`;
-    const follow = (viewRole() !== 'staff' ? await followBoard(sc) : '') + anMine();
+    /* المهام المسندة إليّ من الوحدات واللجان (تقارير المقررات والجودة واللجان)؛ المنجز يبقى آخر القائمة */
+    const TS = { new: ['جديدة', 'none'], in_progress: ['قيد العمل', 'wait'], waiting: ['بانتظار', 'wait'], done: ['منجزة', 'ok'] }, tk = (reqs || []).filter((q) => q.kind === 'task' && q.assignee_faculty === myFac() && !q.archived && TS[q.status]).sort((a, b) => (a.status === 'done') - (b.status === 'done') || String(a.due_date || '9').localeCompare(String(b.due_date || '9')));
+    const tkHtml = tk.length ? `<h3 style="margin:22px 0 8px">مهام مسندة إليّ</h3><div class="clist">${tk.map((q) => { const n = daysTo(q.due_date), late = n != null && n < 0 && q.status !== 'done', k = late ? 'late' : TS[q.status][1]; return `<button onclick="C.openReq('${q.id}')">${stb(k, late ? 'متأخرة' : TS[q.status][0])}<span class="grow"><b>${esc(q.title)}</b><br><span class="small muted">${esc(uName(q.unit_id))}</span></span>${q.due_date ? `<span class="small muted" style="white-space:nowrap">${esc(dShort(q.due_date))}</span>` : ''}</button>`; }).join('')}</div>` : '';
+    const follow = tkHtml + (viewRole() !== 'staff' ? await followBoard(sc) : '') + anMine();
     return `<div class="stat-row">${(() => { const lr = cards.reduce((a, x) => a + x.lateR, 0), tot = cards.reduce((a, x) => a + x.total, 0); return statCard(nowN, 'مطلوب منك الآن', nowN ? lr + ' ناقصة · ' + (nowN - lr) + ' حان موعدها' : 'لا شيء مطلوب الآن', nowN ? 'red' : 'green', "C.mineF('now')", pc(nowN, tot)); })()}
         ${statCard(N, 'مقرراتي', `${secAll} شعبة${stuAll ? ' · ' + stuAll + ' طالبًا' : ''}${cnt('none') ? ' · لم يبدأ ' + cnt('none') : ''}`, 'violet', "C.mineF('all')", 100)}
         ${statCard(cnt('ok'), 'مكتملة', `${cnt('ok')} من ${N}`, 'green', null, pc(cnt('ok'), N))}${statCard(cnt('wait'), 'قيد العمل', `${cnt('wait')} من ${N}`, 'orange', null, pc(cnt('wait'), N))}${statCard(lateN, 'فيها نقص', `${lateN} من ${N}`, lateN ? 'red' : 'green', "C.mineF('late')", pc(lateN, N))}</div>
@@ -3744,6 +3752,17 @@ window.storage={get:function(k){return Promise.resolve(m.has(k)?{key:k,value:m.g
     return BRAND;
   }
   const brandHtml = (b) => `<img src="${attr(b.logo || LOGO_IMG)}" alt="" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'"><span class="emb" style="display:none">${emblem()}</span><div><b>${esc(b.university || 'جامعة الجوف')}</b><span dir="ltr">${esc(b.universityEn || 'Jouf University')}</span></div>`;
+  /* شارة ثابتة أعلى كل الصفحات (org_settings.data.demoBadge، يضعها الملف 85؛ وبلا نص لا تظهر) */
+  function demoTag(t) { let e = document.getElementById('demoTag'); if (!t) { if (e) e.remove(); return; } if (!e) { e = document.createElement('div'); e.id = 'demoTag'; e.setAttribute('role', 'note'); document.body.appendChild(e); } e.textContent = t; }
+  /* صفحة «ملف بحثي تجريبي»: يفتحها رابط العضو الوهمي في المحركات البحثية، دون دخول؛ أرقامها وعناوينها وهمية ثابتة لكل حساب */
+  const RES_ENG = { scopus: 'Scopus', scholar: 'Google Scholar', orcid: 'ORCID', wos: 'Web of Science' };
+  const resHash = () => (/^#research=([a-z0-9]{2,12})\/(scopus|scholar|orcid|wos)$/.exec(location.hash) || null);
+  function resPage(m) { const u = m[1], seed = [...u].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 997, 7), n = 6 + seed % 15, c = n * (4 + seed % 9), h = Math.max(2, Math.round(Math.sqrt(c) / 2)), W = ['أثر التحول الرقمي في جودة التقارير', 'الحوكمة وأداء المنشآت', 'سلوك المستهلك في التجارة الإلكترونية', 'إدارة المخاطر في المنشآت الصغيرة', 'الاستدامة والإفصاح غير المالي', 'التقنية المالية والشمول المالي'];
+    document.title = 'ملف بحثي تجريبي'; demoTag('بيانات تجريبية للعرض'); $('#app').classList.add('hidden');
+    let r = document.getElementById('resDemo'); if (!r) { r = document.createElement('main'); r.id = 'resDemo'; document.body.appendChild(r); }
+    r.innerHTML = `<div class="panel"><span class="chip">${esc(RES_ENG[m[2]])}</span><h1>ملف بحثي تجريبي</h1><p class="muted">هذه الصفحة للعرض فقط، ولا تمثل باحثًا حقيقيًا ولا أبحاثًا منشورة. لا علاقة لها بموقع ${esc(RES_ENG[m[2]])}.</p>
+      <div class="stat-row"><div class="stat-card violet"><b>${n}</b><span>أبحاث (وهمية)</span></div><div class="stat-card green"><b>${c}</b><span>استشهادات (وهمية)</span></div><div class="stat-card orange"><b>${h}</b><span>مؤشر h (وهمي)</span></div></div>
+      <h3>عناوين تجريبية</h3><ol>${[0, 1, 2, 3].map((i) => `<li>${esc(W[(seed + i) % W.length])} <span class="small muted">— عنوان وهمي، ${2025 - i}</span></li>`).join('')}</ol><button class="btn pri" onclick="window.close();location.href=location.pathname+location.search">إلى الموقع</button></div>`; }
   function showLogin(msg) {
     S.me = null; const app = $('#app'); app.classList.remove('hidden'); app.classList.add('guest');
     $('#side').innerHTML = ''; $('#main').classList.add('flush');
@@ -3761,7 +3780,7 @@ window.storage={get:function(k){return Promise.resolve(m.has(k)?{key:k,value:m.g
     return d.replace(/-/g, '/') + (n === 0 ? ' · اليوم' : n === 1 ? ' · غدًا' : n > 1 && n <= 30 ? ` · بعد ${n} يومًا` : ''); };
   async function renderGuest(msg) {
     GMSG = msg || '';
-    const b = await loadBrand(); BRAND = BRAND || b; applyTheme(b.theme);
+    const b = await loadBrand(); BRAND = BRAND || b; applyTheme(b.theme); demoTag(b.demoBadge);
     $('#brand').innerHTML = brandHtml(b);
     renderDock(b.assist || {}, false);
     const st = b.stats || {}, info = b.info || {}, anns = (b.announcements || []).slice(0, 4);
@@ -4112,7 +4131,7 @@ window.storage={get:function(k){return Promise.resolve(m.has(k)?{key:k,value:m.g
   C.stuLogin = () => modal('دخول الطالب (تجربة)', `<p class="small muted">للطلاب المفعَّلة حساباتهم في تجربة الإرشاد الأكاديمي. كلمة المرور الأولية من مرشدك أو وحدة الإرشاد.</p><form onsubmit="event.preventDefault();C.stuGo()"><label class="f">الرقم الجامعي<input id="stuU" dir="ltr" autocomplete="username"></label><label class="f">كلمة المرور<input id="stuP" type="password" dir="ltr" autocomplete="current-password"></label><div class="err"></div><button class="btn pri" style="margin-top:10px">دخول</button></form>`, '<button class="btn" onclick="C.close()">إلغاء</button>');
   C.stuGo = () => busy(null, async () => { const r = await D.stu({ action: 'login', university_no: val('stuU').trim(), password: $('#stuP').value }); if (r.error) throw new Error(r.error); if (!DEMO) await D.auth.setSession(r.access_token, r.refresh_token); qcClear(); C.close(); await stuBoot(); });
   C.stuOut = async () => { await D.auth.signOut(); qcClear(); ST.me = null; if (DEMO) DM().logoutStudent(); showLogin(); };
-  async function stuBoot() { let b = {}; try { b = await loadBrand(); applyTheme(b.theme); } catch (e) {} try { ST.me = await D.rpc('student_me'); } catch (e) { await D.auth.signOut(); return showLogin(e.message); } const app = $('#app'); app.classList.remove('hidden'); app.classList.add('guest'); $('#side').innerHTML = ''; $('#main').classList.add('flush'); $('#topbar').innerHTML = `<span class="ttl gttl">حساب الطالب</span><span class="grow"></span><button class="btn sm" onclick="C.stuOut()">خروج</button>`; try { renderDock(b.assist || {}, false); } catch (e) {} ST.tab = 'home'; await stuDraw(); }
+  async function stuBoot() { let b = {}; try { b = await loadBrand(); applyTheme(b.theme); demoTag(b.demoBadge); } catch (e) {} try { ST.me = await D.rpc('student_me'); } catch (e) { await D.auth.signOut(); return showLogin(e.message); } const app = $('#app'); app.classList.remove('hidden'); app.classList.add('guest'); $('#side').innerHTML = ''; $('#main').classList.add('flush'); $('#topbar').innerHTML = `<span class="ttl gttl">حساب الطالب</span><span class="grow"></span><button class="btn sm" onclick="C.stuOut()">خروج</button>`; try { renderDock(b.assist || {}, false); } catch (e) {} ST.tab = 'home'; await stuDraw(); }
   const stuNext = (wd, n) => { const out = [], d = new Date(); for (let i = 0; i < 28 && out.length < n; i++) { const x = new Date(d.getTime() + i * 864e5); if (x.getDay() === wd) out.push(new Date(x.getTime() - x.getTimezoneOffset() * 60000).toISOString().slice(0, 10)); } return out; };
   async function stuDraw() { const v = $('#view'), me = ST.me, wrap = (h) => { v.innerHTML = `<div class="portal">${h}</div>`; window.scrollTo(0, 0); };
     if (me.must_change) return wrap(`${pageHero('تغيير كلمة المرور', 'مطلوب عند أول دخول', false, '')}<form class="panel pt-box" style="margin-top:12px;max-width:480px" onsubmit="event.preventDefault();C.stuPw()"><label class="f">كلمة المرور الجديدة (8 أحرف على الأقل، فيها حرف إنجليزي صغير وكبير ورقم، ولا تحوي رقمك الجامعي)<input id="stuN" type="password" dir="ltr" autocomplete="new-password"></label><label class="f">تأكيدها<input id="stuN2" type="password" dir="ltr" autocomplete="new-password"></label><button class="btn pri" style="margin-top:10px">حفظ</button></form>`);
@@ -4365,7 +4384,7 @@ window.storage={get:function(k){return Promise.resolve(m.has(k)?{key:k,value:m.g
     const subs = root.kids.filter((k) => k.sub && hmVis(k)), OLD = { ug: 'reg_ug', ug_reg: 'reg_ug', pg: 'reg_ms', pg_reg: 'reg_ms', pg_grad: 'gr_ms', ug_grad: 'gr_ug', ug_hon: 'honor' }; if (OLD[VIEW.tab]) STV.t = OLD[VIEW.tab];
     const sb = subs.find((s) => s.id === VIEW.tab) || subs[0]; if (!sb) return '<div class="empty">لا توجد بيانات بعد</div>';
     if (sb.id === 'st_stats') return stStats(X); if (sb.id === 'st_adv') return stAdv(); if (sb.id === 'st_train') return stTrain();
-    return stSoon(sb.t, 'تُعرض هنا أعداد الطلاب الحاصلين على الشهادات الاحترافية.', ['الشهادات المهنية', 'الشهادات التقنية']); }
+    return stSoon(sb.t, 'تُعرض هنا أعداد الطلاب الحاصلين على الشهادات الاحترافية.', ['الشهادات المهنية', 'الشهادات التقنية'], 'تُعرض لاحقًا'); }
   /* قسم «الطلاب» في حساب الإدارة (الملف 75): أربعة عناصر بلا فروع — إحصائيات الطلاب (سبعة تبويبات)، والتدريب والتأهيل، والإرشاد الأكاديمي، والشهادات الاحترافية.
      أعداد إجمالية فقط في كل الصفحات؛ وأسماء قائمة العميد لمدير النظام فقط من صفحتها. الملاحظات لمدير النظام. */
   const STV = { t: 'home', pg: '', ps: '', sub: 'ms', term: '' };
@@ -4492,7 +4511,7 @@ window.storage={get:function(k){return Promise.resolve(m.has(k)?{key:k,value:m.g
     const N = []; if (ov.test) N.push(`منها ${gf(ov.test)} طلبًا من حسابات تجريبية.`); if (ac === null) N.push('عدّاد المساعد الذكي يعمل بعد تنفيذ الملف 75 ورفع المساعد المحدّث.');
     return `<div class="sq-page gd">${head}${stStat(ST)}${row.length ? `<div class="${row.length > 1 ? 'gd-two' : ''}">${row.join('')}</div>` : '<div class="empty">لا توجد طلبات إرشاد بعد هذا الفصل.</div>'}${stNotes(N)}<p class="sq-foot">أعداد فقط. لا يظهر محتوى أي رسالة، ولا يُحفظ نص أسئلة المساعد الذكي ولا هوية السائل.</p></div>`;
   }
-  const stSoon = (t, msg, secs) => `<div class="sq-page">${stHead('الطلاب', t, '', '<button class="sq-btn" onclick="window.print()">طباعة</button>')}<div class="panel" style="text-align:center;padding:28px"><div style="font-size:22px;font-weight:800;color:var(--brand)">قريبًا</div><p class="muted">${msg}</p>${secs ? `<div class="row" style="justify-content:center;gap:10px;margin-top:10px">${secs.map((s) => `<span class="chip">${s}</span>`).join('')}</div>` : ''}</div></div>`;
+  const stSoon = (t, msg, secs, when) => `<div class="sq-page">${stHead('الطلاب', t, '', '<button class="sq-btn" onclick="window.print()">طباعة</button>')}<div class="panel" style="text-align:center;padding:28px"><div style="font-size:22px;font-weight:800;color:var(--brand)">${when || 'قريبًا'}</div><p class="muted">${msg}</p>${secs ? `<div class="row" style="justify-content:center;gap:10px;margin-top:10px">${secs.map((s) => `<span class="chip">${s}</span>`).join('')}</div>` : ''}</div></div>`;
   /* التدريب والتأهيل لسوق العمل (الملف 77؛ 2026-11-05): الجاهزية يمينًا (STU-READY من الجاهزية 2.4 + STU-READY-OFF للسنوات السابقة)، والتدريب يسارًا (STU-TRAIN من التدريب 7.2، لقطة لكل فصل)، والتفاصيل والفلاتر تحتهما.
      أعداد ومتوسطات فقط؛ وما لم يُرسَل «لا توجد بيانات بعد». */
   const TRV = { rd: { d: '', sh: '', y: '' }, tr: { ag: '', g: '', d: '', br: '', t: '' } };
@@ -4855,7 +4874,7 @@ window.storage={get:function(k){return Promise.resolve(m.has(k)?{key:k,value:m.g
   C.engDept = (d) => { EV.d = d; refresh(); };
   C.engEdit = (id) => busy(null, async () => { if (!(isAdmin() || id === myFac())) return; const x = (await D.select('faculty_extra', { eq: { faculty_id: id } }).catch(() => []))[0] || {};
     modal('الروابط البحثية: ' + fName(id), `<div class="formgrid">${ENG.map(([k, n]) => `<label class="f full">${n}<input id="en_${k}" dir="ltr" placeholder="https://" value="${attr(x[k] || '')}"></label>`).join('')}</div><p class="small muted">الروابط العامة لحساباتك فقط. اترك الخانة فارغة إن لم يكن لك حساب.</p><div class="err"></div>`, '<button class="btn pri" id="enOk">حفظ</button><button class="btn" onclick="C.close()">إلغاء</button>');
-    $('#enOk').onclick = (ev) => busy(ev.target, async () => { const l = {}; ENG.forEach(([k, n]) => { const v = val('en_' + k).trim(); if (!engOk(v)) throw new Error(n + ': الرابط يبدأ بـ https://'); l[k] = v; }); await D.rpc('research_links_save', { p_faculty: id, p_links: l }); qcClear(); C.close(); if (VIEW.page === 'engines') refresh(); toast('حُفظت الروابط.'); }); });
+    $('#enOk').onclick = (ev) => busy(ev.target, async () => { const l = {}; ENG.forEach(([k, n]) => { const v = demoUnlink(val('en_' + k).trim()); if (!engOk(v)) throw new Error(n + ': الرابط يبدأ بـ https://'); l[k] = v; }); await D.rpc('research_links_save', { p_faculty: id, p_links: l }); qcClear(); C.close(); if (VIEW.page === 'engines') refresh(); toast('حُفظت الروابط.'); }); });
   C.engExp = () => busy(null, async () => { const X = S._eng || await D.rpc('research_links'); await xlLib(); const wb = new ExcelJS.Workbook(), by = {}; X.rows.forEach((r) => { const d = 'قسم ' + (engDept(r.dept) || 'بلا قسم'); (by[d] = by[d] || []).push(r); });
     Object.keys(by).sort().forEach((d) => { const ws = wb.addWorksheet(d.slice(0, 31), { views: [{ rightToLeft: true, state: 'frozen', ySplit: 1 }] }); ws.columns = ENG_H.map((h, i) => ({ width: i === 0 ? 5 : i < 3 ? 32 : i < 5 ? 16 : 44 })); const hr = ws.addRow(ENG_H); hr.font = { bold: true, color: { argb: 'FFFFFFFF' } }; hr.eachCell((c) => { c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF7B4FA0' } }; }); by[d].forEach((r, i) => ws.addRow([i + 1, r.name_ar, r.name_en || '', engDept(r.dept), FD_S[r.gender] || '', r.scopus || '', r.scholar || '', r.orcid || '', r.wos || ''])); });
     const buf = await wb.xlsx.writeBuffer(), a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })); a.download = 'نموذج-المحركات-البحثية.xlsx'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 3000); toast('صُدّر النموذج.'); });
@@ -5568,6 +5587,8 @@ window.storage={get:function(k){return Promise.resolve(m.has(k)?{key:k,value:m.g
   }
   /* ---------------- التشغيل ---------------- */
   (async function init() {
+    window.addEventListener('hashchange', () => { const m = resHash(); if (m) resPage(m); });
+    const rm = resHash(); if (rm) return resPage(rm);
     if (FORCE_DEMO || !D.auth.live()) {
       if (FORCE_DEMO) { DEMO = true; return showLogin(); }
       return showLogin('لم يُضبط الاتصال بقاعدة البيانات في config.js.');
