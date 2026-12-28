@@ -20,7 +20,13 @@
   const CFG = window.DMS_CONFIG || {};
   const FORCE_DEMO = /[?&#]demo\b/.test(location.href) || !!window.COLLEGE_FORCE_DEMO;
   const CAN_LIVE = !!(window.supabase && CFG.supabaseUrl && CFG.supabaseAnonKey && !/YOUR-/.test(CFG.supabaseUrl));
+  /* «عرض كعضو» (الملف 81): رأس x-view-as مع كل طلب لقاعدة البيانات؛ القاعدة تتحقق أن المرسل مدير النظام والهدف حساب تجريبي، وتعيد ما يراه العضو نفسه في معاملة للقراءة فقط */
+  const VA = { id: null, name: '' };
+  const vaFetch = (u, o) => { if (VA.id && String((u && u.url) || u).includes('/rest/v1/')) { const h = new Headers((o || {}).headers); h.set('x-view-as', VA.id); o = Object.assign({}, o, { headers: h }); } return fetch(u, o); };
+  const VA_MSG = 'وضع «عرض كعضو»: الحفظ معطّل.';
+  const VA_READ = new Set(['org_my_access', 'my_bundle', 'public_brand', 'public_portal', 'public_plan', 'public_course_spec', 'public_course_ann', 'qa_roles', 'qa_my_roles', 'sched_linked', 'sched_validate', 'course_file_board', 'course_file_history', 'course_inquiries', 'spec_library', 'stats_hidden_ids', 'suggest_coords', 'faculty_links', 'org_move_preview', 'grad_read']);
   const sb = CAN_LIVE ? window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseAnonKey, {
+    global: { fetch: vaFetch },
     auth: { persistSession: true, autoRefreshToken: true, storage: window.sessionStorage, storageKey: 'dms-auth' } }) : null;
   let DEMO = false;
   const DM = () => window.COLLEGE_DEMO;
@@ -112,8 +118,11 @@
   const qcPrime = (key, v) => QC.set(key, { t: Date.now(), p: Promise.resolve(v) });
   const qcFresh = (key) => { const e = QC.get(key); return !!e && Date.now() - e.t < QC_TTL; };
   (() => { const sel = D.select; D.select = (t, o) => QC_SKIP.has(t) ? (PERF.n++, sel.call(D, t, o)) : qcGet(qcKey(t, o), () => sel.call(D, t, o));
-    ['insert', 'upsert', 'update', 'remove', 'upsertMany'].forEach((k) => { const f = D[k]; D[k] = async (t, ...r) => { piiBlock(t); const v = await f.call(D, t, ...r); qcDrop(t); if (t === 'faculty' || t === 'faculty_extra') qcDrop('data_values'); return v; }; });
-    const rp = D.rpc; D.rpc = async (n, a) => { if (QC_RPC.has(n)) return qcGet(qcKey('rpc:' + n, a), () => rp.call(D, n, a)); if (!PII_READ_RPC.has(n)) piiBlock(n); PERF.n++; const v = await rp.call(D, n, a); if (!QC_KEEP.has(n)) qcClear(); return v; };
+    ['insert', 'upsert', 'update', 'remove', 'upsertMany'].forEach((k) => { const f = D[k]; D[k] = async (t, ...r) => { if (VA.id) throw new Error(VA_MSG); piiBlock(t); const v = await f.call(D, t, ...r); qcDrop(t); if (t === 'faculty' || t === 'faculty_extra') qcDrop('data_values'); return v; }; });
+    const rp = D.rpc; D.rpc = async (n, a) => { if (QC_RPC.has(n)) return qcGet(qcKey('rpc:' + n, a), () => rp.call(D, n, a)); if (VA.id && !VA_READ.has(n)) throw new Error(VA_MSG); if (!PII_READ_RPC.has(n)) piiBlock(n); PERF.n++; const v = await rp.call(D, n, a); if (!QC_KEEP.has(n)) qcClear(); return v; };
+    /* الملفات ودوال الحسابات لا تمر بالقاعدة، فتُمنع هنا في وضع «عرض كعضو» */
+    ['upload', 'uploadApp', 'uploadTpl', 'uploadPublic', 'removeFile', 'fn', 'stu'].forEach((k) => { const f = D[k]; D[k] = async (...a) => { if (VA.id) throw new Error(VA_MSG); return f.apply(D, a); }; });
+    const spw = D.auth.setPassword; D.auth.setPassword = async (p) => { if (VA.id) throw new Error(VA_MSG); return spw.call(D.auth, p); };
     const fnc = D.fn; D.fn = async (b) => { const v = await fnc.call(D, b); qcClear(); return v; };
     /* ملف البرنامج لا يتغير لأن مساره يحوي رقم الإصدار: يُحفظ في المتصفح، ويُحذف إصداره السابق */
     const dl = D.downloadApp; D.downloadApp = async (p) => { let c = null; try { c = await caches.open('college-apps-v1'); const h = await c.match('/__app/' + p); if (h) return await h.blob(); } catch (e) { c = null; }
@@ -146,6 +155,12 @@
   const fac = (id) => S.faculty.find((f) => f.id === id);
   const fName = (id) => (fac(id) || {}).name_ar || '—';
   const prof = (a) => S.profiles.find((p) => p.app_id === a);
+  const DEMO_DOM = CFG.demoDomain || 'demo.invalid';
+  const DEMO_ACC = [['acc1', 'عضو تجريبي – المحاسبة 1', 'قسم المحاسبة', '0101'], ['acc2', 'عضو تجريبي – المحاسبة 2', 'قسم المحاسبة', '0102'], ['acc3', 'عضو تجريبي – المحاسبة 3', 'قسم المحاسبة', '0103'],
+    ['mgt1', 'عضو تجريبي – إدارة الأعمال 1', 'قسم إدارة الأعمال', '0201'], ['mgt2', 'عضو تجريبي – إدارة الأعمال 2', 'قسم إدارة الأعمال', '0202'], ['mgt3', 'عضو تجريبي – إدارة الأعمال 3', 'قسم إدارة الأعمال', '0203'],
+    ['fin1', 'عضو تجريبي – التمويل والاستثمار 1', 'قسم التمويل والاستثمار', '0301'], ['fin2', 'عضو تجريبي – التمويل والاستثمار 2', 'قسم التمويل والاستثمار', '0302'], ['fin3', 'عضو تجريبي – التمويل والاستثمار 3', 'قسم التمويل والاستثمار', '0303'],
+    ['dean1', 'العميد (تجريبي)', 'عمادة الكلية', '0001'], ['vdean1', 'الوكيل الأول (تجريبي)', 'وكالة الكلية', '0002'], ['vdean2', 'الوكيل الثاني (تجريبي)', 'وكالة الكلية', '0003']];
+  const isDemoAcc = (p) => !!p && String(p.email || '').toLowerCase().endsWith('@' + DEMO_DOM);
   const pName = (a) => (a ? ((prof(a) || {}).name || a) : '—');
   const sortU = (a, b) => (a.sort - b.sort) || a.name.localeCompare(b.name, 'ar');
   const kids = (id) => S.units.filter((u) => u.parent_id === id).sort(sortU);
@@ -217,7 +232,7 @@
 
   const LOGO_IMG = window.COLLEGE_LOGO || 'img/ju-emblem.png', BG_IMG = 'img/login-bg.jpg';
     let BRAND = null;
-  C.logout = async () => { await D.auth.signOut(); if (!FORCE_DEMO) DEMO = false; S.me = null; BRAND = null; qcClear(); clearCounts(); MF.f = 'all'; LEAD.member = false; try { localStorage.removeItem('lead-mode'); } catch (e) {}
+  C.logout = async () => { vaClear(); await D.auth.signOut(); if (!FORCE_DEMO) DEMO = false; S.me = null; BRAND = null; qcClear(); clearCounts(); MF.f = 'all'; LEAD.member = false; try { localStorage.removeItem('lead-mode'); } catch (e) {}
     /* لا تنتقل الصفحة المفتوحة ولا مرشحات المهام إلى من يدخل بعده على الجهاز نفسه */
     Object.assign(TQ, { tab: 'tasks', st: 'open', unit: '', mine: false }); history.replaceState(null, '', location.pathname + location.search); showLogin(); };
 
@@ -309,7 +324,7 @@
       `<div class="foot">${esc(st.collegeName || 'كلية الأعمال')} · نظام إدارة الكلية ${VERSION}${DEMO ? '<br>نسخة تجريبية' : ''}</div>`);
     $('#menuBtn').onclick = (e) => { e.stopPropagation(); $('#side').classList.toggle('open'); };
     document.addEventListener('click', (e) => { if ($('#side').classList.contains('open') && !$('#side').contains(e.target)) $('#side').classList.remove('open'); });
-    bellCount(); refreshUrgent(); renderDock(S.settings.assist, true); if (!staff && isMgmt()) mgmtTeach();
+    vaBar(); bellCount(); refreshUrgent(); renderDock(S.settings.assist, true); if (!staff && isMgmt()) mgmtTeach();
   }
   const go = (C.go = (page, opts) => {
     if (S.me && SET_PAGES.includes(page) && !canSettings()) { toast('الإعدادات لمدير النظام ومن يحدده.', true); page = 'home'; opts = {}; }
@@ -2155,8 +2170,8 @@
   const AQ = { tab: 'accounts', q: '' };
   async function pgAccounts() {
     if (!isAdmin()) return '<div class="panel">هذه الصفحة لمدير النظام.</div>';
-    const tabs = [['accounts', 'الحسابات'], ['grants', 'منح الأدوار'], ['roles', 'الأدوار'], ['excl', 'الاستثناءات']];
-    let body = AQ.tab === 'accounts' ? accountsTab() : AQ.tab === 'grants' ? grantsTab() : AQ.tab === 'roles' ? rolesTab() : await exclTab();
+    const tabs = [['accounts', 'الحسابات'], ['demo', 'الحسابات التجريبية'], ['grants', 'منح الأدوار'], ['roles', 'الأدوار'], ['excl', 'الاستثناءات']];
+    let body = AQ.tab === 'accounts' ? accountsTab() : AQ.tab === 'demo' ? demoAccTab() : AQ.tab === 'grants' ? grantsTab() : AQ.tab === 'roles' ? rolesTab() : await exclTab();
     return `<div class="tabs" role="tablist">${tabs.map((t) => `<button role="tab" aria-selected="${AQ.tab === t[0]}" class="${AQ.tab === t[0] ? 'on' : ''}" onclick="C.aTab('${t[0]}')">${t[1]}</button>`).join('')}</div>${body}`;
   }
   C.aTab = (t) => { AQ.tab = t; refresh(); };
@@ -2164,7 +2179,7 @@
     const q = AQ.q.trim();
     const list = S.faculty.filter((f) => !q || f.name_ar.includes(q) || (f.email || '').includes(q)).sort((a, b) => (!!a.profile_app_id - !!b.profile_app_id) || a.name_ar.localeCompare(b.name_ar, 'ar'));
     const linked = new Set(S.faculty.map((f) => f.profile_app_id).filter(Boolean));
-    const orphans = S.profiles.filter((p) => !linked.has(p.app_id));
+    const orphans = S.profiles.filter((p) => !linked.has(p.app_id) && !isDemoAcc(p));
     VIEW.after = () => { const i = $('#aq'); if (i && AQ._f) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); AQ._f = false; } };
     return `<div class="note" style="margin-bottom:12px">إنشاء الحسابات من هنا فقط، ولا يوجد تسجيل ذاتي. الحساب يُربط بالبريد الجامعي وبسجل العضو في القاعدة المركزية، ولا يمنح أي صلاحية إدارية؛ الصلاحيات تُمنح من تبويب «منح الأدوار» أو بالتكليف في الهيكل. كلمة المرور الأولية عشوائية، وتُخزَّن مشفّرة لدى Supabase، ويُطلب تغييرها عند أول دخول.</div>
       <div class="row" style="margin-bottom:10px"><input class="inp" id="aq" placeholder="ابحث بالاسم أو البريد…" value="${attr(AQ.q)}" oninput="C.aq(this.value)" style="width:260px"></div>
@@ -2206,9 +2221,63 @@
       S.profiles = await D.select('profiles', { cols: 'app_id,username,name,email,is_admin,college_role,active' }); refresh(); toast(on ? 'أُعيد تفعيل الحساب.' : 'عُطّل الحساب.'); });
   };
   C.accReset = async (appId) => {
+    if (isDemoAcc(prof(appId))) { AQ.tab = 'demo'; refresh(); return toast('اكتب كلمة المرور الجديدة أمام الحساب ثم «حفظ كلمة المرور».'); }
     if (!(await confirmBox('كلمة مرور جديدة', `<p>ستُنشأ كلمة مرور مؤقتة جديدة لـ ${esc(pName(appId))}، وتتوقف القديمة فورًا.</p>`, 'إنشاء كلمة مرور'))) return;
     await busy(null, async () => { const pass = genPass(); const r = await D.fn({ action: 'update', appId, password: pass }); if (!r || r.error) throw new Error((r && r.error) || 'تعذر التعديل.'); showPass('كلمة مرور جديدة', pName(appId), pass); });
   };
+  /* ---- الحسابات التجريبية (2026-12-28): 12 حسابًا وهميًا بالدخول باسم المستخدم فقط ----
+     العنوان الداخلي <اسم المستخدم>@demo.invalid لازم لنظام الدخول، ولا يُعرض ولا يُرسل إليه شيء. كلمة المرور يكتبها مدير النظام ولا تُحفظ في الموقع. */
+  const demoRows = () => DEMO_ACC.map((x) => ({ u: x[0], name: x[1], place: x[2], emp: x[3], p: S.profiles.find((p) => p.username === x[0] && isDemoAcc(p)) }));
+  const realAcc = () => S.profiles.filter((p) => !p.is_admin && p.app_id !== S.me.app_id && !isDemoAcc(p));
+  const demoPassErr = (u, p) => p.length < 10 ? '10 أحرف على الأقل' : !/\d/.test(p) || !/[^\d]/.test(p) ? 'تجمع حروفًا وأرقامًا' : p.toLowerCase().includes(u) ? 'لا تحوي اسم المستخدم' : '';
+  const reProfiles = async () => { S.profiles = await D.select('profiles', { cols: 'app_id,username,name,email,is_admin,college_role,active' }); };
+  const accFn = async (b) => { const r = await D.fn(b); if (!r || r.error) throw new Error((r && r.error) || 'تعذر التنفيذ.'); return r; };
+  function demoAccTab() {
+    const L = demoRows(), miss = L.filter((x) => !x.p).length, R = realAcc(), on = R.filter((p) => p.active), other = S.profiles.filter((p) => p.is_admin && p.app_id !== S.me.app_id);
+    return `<div class="panel"><h2>1) حسابات الزملاء</h2><p class="small">التعطيل يمنع الدخول ولا يحذف شيئًا، ويمكن التراجع عنه لكل حساب. حسابك لا يتغير.</p>
+      ${other.length ? `<div class="note">يوجد ${other.length} حساب آخر بصفة مدير النظام، ولا يشمله هذا الزر.</div>` : ''}
+      <div class="row" style="margin:10px 0"><button class="btn danger" ${on.length ? '' : 'disabled'} onclick="C.realOff(this)">تعطيل حسابات الزملاء النشطة (${on.length})</button></div>
+      ${R.length ? `<div class="tw"><table><tr><th>الحساب</th><th>الحالة</th><th></th></tr>${R.map((p) => `<tr><td>${esc(p.name)}</td><td>${p.active ? chip('نشط', 'ok') : chip('معطل', 'bad')}</td><td><button class="btn sm" onclick="C.accToggle('${p.app_id}',${!p.active},this)">${p.active ? 'تعطيل' : 'إعادة تفعيل'}</button></td></tr>`).join('')}</table></div>` : '<div class="empty">لا توجد حسابات لزملاء.</div>'}</div>
+      <div class="panel" style="margin-top:14px"><h2>2) الحسابات التجريبية</h2><p class="small">الدخول باسم المستخدم وكلمة المرور فقط. اكتب كلمة المرور أمام كل حساب: 10 أحرف على الأقل، تجمع حروفًا وأرقامًا. لا تُعرض بعد الحفظ، فدوّنها عندك.</p>
+      ${miss ? `<div class="row" style="margin:10px 0"><button class="btn pri" onclick="C.demoCreate(this)">إنشاء الحسابات التي كُتبت كلمة مرورها</button><span class="small muted">لم يُنشأ بعد: ${miss} من ${L.length}</span></div>` : ''}<div class="err" id="dmErr"></div>
+      <div class="tw"><table><tr><th>اسم المستخدم</th><th>الصفة</th><th>الجهة</th><th>الرقم الوظيفي</th><th>الحالة</th><th>كلمة المرور</th><th></th></tr>
+      ${L.map((x) => `<tr><td dir="ltr" style="text-align:end"><b>${esc(x.u)}</b></td><td>${esc(x.p ? x.p.name : x.name)}</td><td>${esc(x.place)}</td><td class="num">${esc(x.emp)}</td><td>${!x.p ? chip('لم يُنشأ', 'wait') : x.p.active ? chip('نشط', 'ok') : chip('معطل', 'bad')}</td>
+        <td><input class="inp" type="password" id="dp_${x.u}" dir="ltr" autocomplete="new-password" aria-label="كلمة مرور ${x.u}" style="width:170px"></td>
+        <td class="row">${x.p ? `<button class="btn sm" onclick="C.demoPass('${x.u}',this)">حفظ كلمة المرور</button><button class="btn sm" onclick="C.accToggle('${x.p.app_id}',${!x.p.active},this)">${x.p.active ? 'تعطيل' : 'تفعيل'}</button>${x.p.active ? `<button class="btn sm pri" onclick="C.viewAs('${x.p.app_id}')">عرض كعضو</button>` : ''}` : ''}</td></tr>`).join('')}</table></div></div>`;
+  }
+  C.realOff = async (btn) => { const L = realAcc().filter((p) => p.active); if (!L.length) return;
+    if (!(await confirmBox('تعطيل حسابات الزملاء', `<p>لن يستطيع أصحاب هذه الحسابات (${L.length}) الدخول حتى يُعاد تفعيلها. لا يُحذف شيء:</p><p class="small">${L.map((p) => esc(p.name)).join('، ')}</p>`, 'تعطيل', true))) return;
+    await busy(btn, async () => { const bad = []; for (const p of L) { try { await accFn({ action: 'update', appId: p.app_id, active: false }); } catch (e) { bad.push(p.name + ': ' + pgErr(e)); } }
+      await reProfiles(); refresh(); toast(bad.length ? 'لم يُعطَّل: ' + bad.join('؛ ') : 'عُطّل ' + L.length + ' حساب.', !!bad.length); }); };
+  C.demoCreate = (btn) => busy(btn, async () => { const L = demoRows().filter((x) => !x.p).map((x) => Object.assign(x, { pw: $('#dp_' + x.u).value })).filter((x) => x.pw);
+    if (!L.length) throw new Error('اكتب كلمة المرور أمام حساب واحد على الأقل.');
+    const er = L.map((x) => [x.u, demoPassErr(x.u, x.pw)]).filter((x) => x[1]); if (er.length) throw new Error('كلمة المرور: ' + er.map((x) => x[0] + ' (' + x[1] + ')').join('، '));
+    let n = 0; const bad = []; for (const x of L) { try { const r = await accFn({ action: 'create', username: x.u, password: x.pw, email: x.u + '@' + DEMO_DOM, name: x.name, title: '' }); n++; await D.update('profiles', { must_change: false }, { eq: { app_id: r.appId } }); } catch (e) { bad.push(x.u + ': ' + pgErr(e)); } }
+    await reProfiles(); refresh(); toast('أُنشئ ' + n + ' حساب.' + (bad.length ? ' تعذر: ' + bad.join('؛ ') : ''), !!bad.length); });
+  C.demoPass = (u, btn) => busy(btn, async () => { const x = demoRows().find((r) => r.u === u), pw = $('#dp_' + u).value, er = demoPassErr(u, pw); if (er) throw new Error('كلمة مرور ' + u + ': ' + er + '.');
+    await accFn({ action: 'update', appId: x.p.app_id, password: pw }); await D.update('profiles', { must_change: false }, { eq: { app_id: x.p.app_id } }); $('#dp_' + u).value = ''; toast('حُفظت كلمة مرور ' + u + '، وتوقفت القديمة.'); });
+
+  /* ---- عرض كعضو: لمدير النظام وعلى الحسابات التجريبية فقط ---- */
+  const vaSwap = async (id) => {
+    const old = VA.id; VA.id = id; qcClear(); if (DEMO) DM().viewAs(id);
+    try { const a = await D.rpc('org_my_access');
+      if (!a || !a.me || (id ? a.me.app_id !== id : !a.me.is_admin)) throw new Error('القاعدة لا تدعم «عرض كعضو» بعد: نفّذ database/81_demo_accounts.sql.');
+      /* لا يبقى في الذاكرة شيء مما حُمِّل بحساب المدير */
+      Object.keys(S).filter((k) => k[0] === '_' && k !== '_anns').forEach((k) => delete S[k]); clearCounts(); MF.f = 'all'; LEAD.member = false; S.sched = null; PS.view = false;
+      Object.assign(TQ, { tab: 'tasks', st: 'open', unit: '', mine: false });
+      S.me = a.me; S.acc = a.units || {}; S.glob = a.global || {}; S.appLv = a.apps || {}; S.duties = a.duties || {}; VA.name = id ? a.me.name : '';
+      await loadAll();
+    } catch (e) { VA.id = old; qcClear(); if (DEMO) DM().viewAs(old); throw e; }
+  };
+  const vaBusy = () => VIEW.page === 'app' && window.__CAPP && window.__CAPP.busy();
+  C.viewAs = (id) => busy(null, async () => { const p = prof(id); if (!(VA.id || isAdmin()) || !p || !p.active || !isDemoAcc(p)) throw new Error('العرض لمدير النظام، وللحسابات التجريبية النشطة فقط.');
+    if (vaBusy()) throw new Error('انتظر حتى يكتمل حفظ البرنامج المفتوح.'); await vaSwap(id); C.close(); renderShell(); go('home'); });
+  C.viewEnd = () => busy(null, async () => { if (!VA.id) return; await vaSwap(null); C.close(); renderShell(); AQ.tab = 'demo'; go('accounts'); });
+  const vaClear = () => { if (VA.id && DEMO) DM().viewAs(null); VA.id = null; VA.name = ''; vaBar(); };
+  function vaBar() { let e = $('#vaBar'); if (!VA.id) { if (e) e.remove(); document.body.classList.remove('va'); return; }
+    if (!e) { e = document.createElement('div'); e.id = 'vaBar'; e.className = 'noprint'; e.setAttribute('role', 'status'); document.body.prepend(e); } document.body.classList.add('va');
+    e.innerHTML = `<b>عرض كعضو: ${esc(VA.name)}</b><span class="va-n">للمشاهدة فقط، ولا يُحفظ شيء</span><select aria-label="العضو المعروض" onchange="C.viewAs(this.value)">${demoRows().filter((x) => x.p && x.p.active).map((x) => opt(x.p.app_id, x.u + ' — ' + x.p.name, VA.id)).join('')}</select><button onclick="C.viewEnd()">إنهاء العرض</button>`; }
+
   C.accLink = (appId, btn) => busy(btn, async () => {
     const fid = val('lk_' + appId); if (!fid) throw new Error('اختر العضو.');
     await D.update('faculty', { profile_app_id: appId }, { eq: { id: fid } }); S.faculty = await D.select('faculty'); refresh(); toast('رُبط الحساب بالعضو.');
@@ -2772,11 +2841,11 @@ window.storage={get:function(k){return Promise.resolve(m.has(k)?{key:k,value:m.g
     if (/<html[^>]*>/i.test(html)) return html.replace(/<html[^>]*>/i, (m) => m + s);
     return s + html; };
   const setSync = (k, msg) => { const e = $('#appSync'); if (!e) return; e.className = 'small ' + (k === 'err' ? 'bad' : k === 'ok' ? 'good' : 'muted');
-    e.textContent = k === 'err' ? 'تعذر الحفظ: ' + (msg || '') + ' (سيُعاد تلقائيًا)' : k === 'ok' ? 'كل التعديلات محفوظة في قاعدة البيانات' : k === 'ro' ? 'للاطلاع فقط: تعديلاتك لن تُحفظ' : 'جارٍ الحفظ…'; };
+    e.textContent = k === 'err' ? 'تعذر الحفظ: ' + (msg || '') + ' (سيُعاد تلقائيًا)' : k === 'ok' ? 'كل التعديلات محفوظة في قاعدة البيانات' : k === 'va' ? 'عرض كعضو: التعديلات لا تُحفظ' : k === 'ro' ? 'للاطلاع فقط: تعديلاتك لن تُحفظ' : 'جارٍ الحفظ…'; };
   function makeRuntime(appId, ro) {
     const R = { app: appId, pending: new Map(), timer: null, flushing: false, again: false, ro, warned: false,
-      put(k, v) { if (R.ro) { if (!R.warned) { R.warned = true; toast('للاطلاع فقط: لا تملك صلاحية الحفظ في برامج هذه الجهة.', true); } return; } R.pending.set(k, v); R.sched(); },
-      del(k) { if (R.ro) return; R.pending.set(k, null); R.sched(); },
+      put(k, v) { if (VA.id) return setSync('va'); if (R.ro) { if (!R.warned) { R.warned = true; toast('للاطلاع فقط: لا تملك صلاحية الحفظ في برامج هذه الجهة.', true); } return; } R.pending.set(k, v); R.sched(); },
+      del(k) { if (VA.id) return setSync('va'); if (R.ro) return; R.pending.set(k, null); R.sched(); },
       sched() { clearTimeout(R.timer); setSync('wait'); R.timer = setTimeout(R.flush, 1200); },
       async flush() {
         if (R.flushing) { R.again = true; return; } R.flushing = true; const items = [...R.pending]; R.pending.clear();
@@ -2918,7 +2987,7 @@ window.storage={get:function(k){return Promise.resolve(m.has(k)?{key:k,value:m.g
     R.tok = Math.random().toString(36).slice(2) + Date.now().toString(36);
     /* owner = مدير النظام فقط (تنزيل البرنامج والنسخة الاحتياطية الشاملة واستعادتها داخل البرامج)؛ level = مستوى المستخدم في البرنامج */
     const boot = { tok: R.tok, app: a.id, ctx: R.ctx, ro, owner: isAdmin(), level: appLv(a), cs: appCS(a.id) };
-    VIEW.after = () => { const f = $('#appFrame'); f.setAttribute('sandbox', APP_SANDBOX); f.onload = () => { const w = document.querySelector('.app-wait'); if (w) w.remove(); f.style.background = '#fff'; }; f.srcdoc = injectShim(html, data, boot); setSync(ro ? 'ro' : 'ok'); };
+    VIEW.after = () => { const f = $('#appFrame'); f.setAttribute('sandbox', APP_SANDBOX); f.onload = () => { const w = document.querySelector('.app-wait'); if (w) w.remove(); f.style.background = '#fff'; }; f.srcdoc = injectShim(html, data, boot); setSync(VA.id ? 'va' : ro ? 'ro' : 'ok'); };
     await loadTpl(); const tl = TPLS.filter((t) => t.app_id === a.id && t.active);
     return `<div id="apphost" class="${(VIEW.ctx || {}).embed ? 'embed' : ''}"><div class="bar">${viewRole() !== 'staff' && isMgmt() ? `<button class="btn sm" onclick="C.go('home')">${icon('back')}الرئيسية</button>` : `<button class="btn sm" onclick="C.go('unit',{id:'${a.unit_id}',tab:'apps'})">${icon('back')}${esc(uName(a.unit_id))}</button>`}
       <b>${esc(a.name)}</b><span class="small muted">الإصدار ${esc(v.version || '—')}</span><span id="appSync" class="small muted"></span><span class="grow"></span>
@@ -2975,9 +3044,9 @@ window.storage={get:function(k){return Promise.resolve(m.has(k)?{key:k,value:m.g
     <h3>البرامج</h3><p>تفتح برامج جهتك من تبويب «البرامج». مسؤول الجهة يضيف برنامجًا أو يرفع تحديثه من «الإعدادات ← البرامج والتحديثات». بيانات البرنامج تُحفظ في الخادم ويراها أعضاء الجهة.</p>
     <h3>المهام</h3><p>«المهام والتكليفات» تعرض كل ما في جهاتك. أضف التعليقات والمرفقات من داخل المهمة.</p>
     <h3>الصلاحيات</h3><p>ترى ما يخص جهاتك فقط. إن احتجت صلاحية إضافية فاطلبها من مدير النظام.</p>`);
-  C.userMenu = () => modal(S.me.name, `<dl class="kv"><dt>الحساب</dt><dd>${esc(S.me.app_id)}</dd><dt>الدور</dt><dd>${isAdmin() ? 'مدير النظام' : esc(leadTitle() || 'مستخدم')}</dd>
+  C.userMenu = () => modal(S.me.name, `<dl class="kv"><dt>الحساب</dt><dd>${esc((prof(S.me.app_id) || {}).username || S.me.app_id)}</dd><dt>الدور</dt><dd>${isAdmin() ? 'مدير النظام' : esc(leadTitle() || 'مستخدم')}</dd>
     <dt>السجل في القاعدة</dt><dd>${myFac() ? esc(fName(myFac())) : 'غير مرتبط'}</dd></dl>`,
-    `<button class="btn" onclick="C.close();C.go('apps')">${icon('app')}برامجي</button>${myFac() ? `<button class="btn" onclick="C.close();C.facView('${myFac()}')">${icon('user')}بطاقتي</button>` : ''}${!DEMO ? '<button class="btn" onclick="C.changePass()">تغيير كلمة المرور</button>' : ''}<button class="btn danger" onclick="C.close();C.logout()">${icon('logout')}خروج</button><button class="btn" onclick="C.close()">إغلاق</button>`);
+    `<button class="btn" onclick="C.close();C.go('apps')">${icon('app')}برامجي</button>${myFac() ? `<button class="btn" onclick="C.close();C.facView('${myFac()}')">${icon('user')}بطاقتي</button>` : ''}${!DEMO && !VA.id && !isDemoAcc(prof(S.me.app_id)) ? '<button class="btn" onclick="C.changePass()">تغيير كلمة المرور</button>' : ''}<button class="btn danger" onclick="C.close();C.logout()">${icon('logout')}خروج</button><button class="btn" onclick="C.close()">إغلاق</button>`);
   C.changePass = () => {
     modal('تغيير كلمة المرور', `<div class="formgrid"><label class="f">كلمة المرور الجديدة<input type="password" id="cp1" dir="ltr" autocomplete="new-password"></label><label class="f">تأكيدها<input type="password" id="cp2" dir="ltr" autocomplete="new-password"></label></div><div class="err"></div>`,
       `<button class="btn pri" id="cpOk">حفظ</button><button class="btn" onclick="C.close()">إلغاء</button>`);
@@ -3753,7 +3822,7 @@ window.storage={get:function(k){return Promise.resolve(m.has(k)?{key:k,value:m.g
       : '<p class="small muted" style="margin-top:8px">لا توجد إعلانات لهذا المقرر في الفصل الحالي.</p>'; });
   C.gTab = (k) => { GTAB = k; document.querySelectorAll('.gtabs button').forEach((b) => { const on = b.id === 'gt-' + k; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); }); gBody(); };
   C.needLogin = () => { if (GTAB === 'student') C.gTab('admin'); const e = $('#lgUser'); if (e) { e.focus(); e.scrollIntoView({ block: 'center' }); } toast('سجّل الدخول أولًا.'); };
-  C.forgot = () => modal('نسيت كلمة المرور', `<p>كلمات المرور لا يطّلع عليها أحد. يُنشئ لك مدير النظام كلمة مرور مؤقتة جديدة، وتغيّرها عند أول دخول.</p><p class="small muted">تواصل معه عبر زر «الدعم الفني» أسفل الصفحة.</p>`);
+  C.forgot = () => modal('نسيت كلمة المرور', `<p>كلمات المرور لا يطّلع عليها أحد، ولا تُرسل بالبريد. يعيد مدير النظام تعيينها من صفحة الحسابات ويسلّمها لك.</p><p class="small muted">تواصل معه عبر زر «الدعم الفني» أسفل الصفحة.</p>`);
   C.demoAs = (u) => { $('#lgUser').value = u; $('#lgPass').value = '1234'; $('#topLogin').requestSubmit(); };
   async function doLogin(e) {
     e.preventDefault();
@@ -3764,7 +3833,7 @@ window.storage={get:function(k){return Promise.resolve(m.has(k)?{key:k,value:m.g
       if (DEMO) { if (!DM().login(u, p)) throw new Error('اسم المستخدم أو كلمة المرور غير صحيحة.'); }
       else {
         if (!D.auth.live()) throw new Error('لم يُضبط الاتصال بقاعدة البيانات في config.js.');
-        if (!u.includes('@')) u = u.toLowerCase() + '@' + (CFG.emailDomain || 'ju.edu.sa');
+        if (!u.includes('@')) u = u.toLowerCase() + '@' + (DEMO_ACC.some((x) => x[0] === u.toLowerCase()) ? DEMO_DOM : CFG.emailDomain || 'ju.edu.sa');
         await D.auth.signIn(u, p);
       }
       FAILS = 0; $('#lgPass').value = ''; boot();

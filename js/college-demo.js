@@ -339,7 +339,10 @@
       || T.course_coords.some((x) => x.term_id === term && x.course_id === course && x.faculty_id === f) || T.programs.some((g) => g.coordinator_id === f && g.id === programOf(c.code))); };
   const myCourseRole = (fid) => { const cur = (T.terms.find((t) => t.is_current) || {}).id; const v = cur && approvedV(cur);
     return !!((v && T.teaching.some((t) => t.version_id === v.id && t.faculty_id === fid)) || T.course_coords.some((c) => c.term_id === cur && c.faculty_id === fid) || T.programs.some((p) => p.active && p.coordinator_id === fid)); };
-  DEMO.login = (u, pw) => { const p = T.profiles.find((x) => (x.username === String(u).trim().toLowerCase() || x.email === String(u).trim().toLowerCase()) && x.active); if (!p || pw !== '1234') return false; ME = p.app_id; return true; };
+  DEMO.login = (u, pw) => { const p = T.profiles.find((x) => (x.username === String(u).trim().toLowerCase() || x.email === String(u).trim().toLowerCase()) && x.active); if (!p || pw !== (p._pw || '1234')) return false; ME = p.app_id; return true; };
+  /* عرض كعضو (الملف 81): لمدير النظام وعلى الحسابات التجريبية فقط */
+  let VA_ADMIN = null;
+  DEMO.viewAs = (id) => { if (!id) { if (VA_ADMIN) ME = VA_ADMIN; VA_ADMIN = null; return; } const a = prof(VA_ADMIN || ME), t = prof(id); if (!a || !a.is_admin || !t || !t.active || t.is_admin || !/@demo\.invalid$/.test(t.email)) throw new Error('عرض كعضو: لمدير النظام وعلى الحسابات التجريبية النشطة فقط.'); VA_ADMIN = a.app_id; ME = id; };
   /* معلومات عامة تجريبية للزوار (عدد الطلاب، التقويم، الفعاليات) بتواريخ قريبة من اليوم */
   const demoInfo = () => { const at = (n) => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
     return { students: 2140, calendar: [{ d: at(3), t: 'آخر موعد للحذف والإضافة' }, { d: at(12), t: 'بداية الاختبارات الفصلية الثانية' }, { d: at(45), t: 'بداية الاختبارات النهائية' }, { d: at(60), t: 'إجازة نهاية الفصل' }],
@@ -1018,11 +1021,12 @@
       if (!/^[a-z0-9._-]{3,}$/.test(body.username || '')) return { error: 'اسم المستخدم بالأحرف الإنجليزية والأرقام، 3 أحرف على الأقل' };
       if (T.profiles.some((p) => p.username === body.username || (body.email && p.email === body.email))) return { error: 'اسم المستخدم أو البريد مستخدم من قبل' };
       const appId = 'u' + uuid().replace(/-/g, '').slice(0, 14);
-      const p = { id: uuid(), app_id: appId, username: body.username, name: body.name, email: body.email, is_admin: false, college_role: null, active: true };
+      const p = { id: uuid(), app_id: appId, username: body.username, name: body.name, email: body.email, is_admin: false, college_role: null, active: true, must_change: true, _pw: /@demo\.invalid$/.test(body.email || '') ? body.password : undefined };
       T.profiles.push(p); audit('profiles', p.id, 'INSERT', null, p); return { ok: true, appId };
     }
     if (body.action === 'update') {
       const p = prof(body.appId); if (!p) return { error: 'المستخدم غير موجود' }; const b = clone(p);
+      if (body.password && /@demo\.invalid$/.test(p.email)) { p._pw = body.password; p.must_change = true; }
       if (body.active !== undefined) p.active = !!body.active; if (body.collegeRole !== undefined) p.college_role = body.collegeRole || null; if (body.isAdmin !== undefined) p.is_admin = !!body.isAdmin; audit('profiles', p.id, 'UPDATE', b, p); return { ok: true, appId: p.app_id };
     }
     return { error: 'إجراء غير معروف' };
