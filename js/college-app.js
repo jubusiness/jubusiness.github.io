@@ -93,6 +93,8 @@
     async downloadTpl(path) { if (DEMO) return DM().download('tpl/' + path); return chk(await sb.storage.from('org-templates').download(path)); },
     async downloadPublic(path) { if (DEMO) return DM().download('public/' + path); return chk(await sb.storage.from('org-public').download(path)); },
     async uploadPublic(path, blob) { if (DEMO) return DM().upload('public/' + path, blob); return chk(await sb.storage.from('org-public').upload(path, blob, { upsert: true, contentType: 'text/html' })); },
+    async removeApp(path) { if (DEMO) return DM().removeFile('apps/' + path); const b = sb.storage.from('org-apps'); const d = chk(await b.remove([path])); if (d && d.length) return;
+      const i = path.lastIndexOf('/'), l = chk(await b.list(path.slice(0, Math.max(i, 0)), { search: path.slice(i + 1) })); if ((l || []).some((x) => x.name === path.slice(i + 1))) throw new Error('لم يُحذف ملف الإصدار من التخزين.'); },
     async removeFile(path) { if (DEMO) return DM().removeFile(path); return chk(await sb.storage.from('org-files').remove([path])); },
     /* الدخول والخروج: المكان الوحيد الذي يتعامل مع نظام الحسابات. عند النقل إلى الدخول الموحد للجامعة يُعدَّل هنا فقط */
     auth: {
@@ -121,7 +123,7 @@
     ['insert', 'upsert', 'update', 'remove', 'upsertMany'].forEach((k) => { const f = D[k]; D[k] = async (t, ...r) => { if (VA.id) throw new Error(VA_MSG); piiBlock(t); const v = await f.call(D, t, ...r); qcDrop(t); if (t === 'faculty' || t === 'faculty_extra') qcDrop('data_values'); return v; }; });
     const rp = D.rpc; D.rpc = async (n, a) => { if (QC_RPC.has(n)) return qcGet(qcKey('rpc:' + n, a), () => rp.call(D, n, a)); if (VA.id && !VA_READ.has(n)) throw new Error(VA_MSG); if (!PII_READ_RPC.has(n)) piiBlock(n); PERF.n++; const v = await rp.call(D, n, a); if (!QC_KEEP.has(n)) qcClear(); return v; };
     /* الملفات ودوال الحسابات لا تمر بالقاعدة، فتُمنع هنا في وضع «عرض كعضو» */
-    ['upload', 'uploadApp', 'uploadTpl', 'uploadPublic', 'removeFile', 'fn', 'stu'].forEach((k) => { const f = D[k]; D[k] = async (...a) => { if (VA.id) throw new Error(VA_MSG); return f.apply(D, a); }; });
+    ['upload', 'uploadApp', 'uploadTpl', 'uploadPublic', 'removeFile', 'removeApp', 'fn', 'stu'].forEach((k) => { const f = D[k]; D[k] = async (...a) => { if (VA.id) throw new Error(VA_MSG); return f.apply(D, a); }; });
     const spw = D.auth.setPassword; D.auth.setPassword = async (p) => { if (VA.id) throw new Error(VA_MSG); return spw.call(D.auth, p); };
     const fnc = D.fn; D.fn = async (b) => { const v = await fnc.call(D, b); qcClear(); return v; };
     /* ملف البرنامج لا يتغير لأن مساره يحوي رقم الإصدار: يُحفظ في المتصفح، ويُحذف إصداره السابق */
@@ -1013,7 +1015,7 @@
   const lampHtml = () => { const n = S.urgentN || 0;
     return `<button class="lamp ${n ? 'on' : 'off'}" id="lamp" onclick="C.go('alerts')" aria-label="تنبيهاتي">${'<span class="bulb">' + icon('bell') + '</span>'}${n ? `${n} ${n === 1 ? 'تنبيه' : n === 2 ? 'تنبيهان' : n <= 10 ? 'تنبيهات' : 'تنبيهًا'}` : 'لا تنبيهات'}</button>`; };
   function lampSet() { const l = $('#lamp'); if (l) l.outerHTML = lampHtml(); }
-  /* ===== مكونات موحدة لصفحات ما بعد الدخول (الأسلوب من أداة الجداول لد. عماد الطحان): page-hero وstat-card وitem-card وnav-badge وquick-search ===== */
+  /* ===== مكونات موحدة لصفحات ما بعد الدخول: page-hero وstat-card وitem-card وnav-badge وquick-search ===== */
   const termWeek = () => { const cal = ((S.settings || {}).publicInfo || {}).calendar || [], now = today();
     const st = cal.filter((x) => x && x.d && /(بد[ءا]|بداية).*(الدراسة|الفصل)/.test(x.t || '') && x.d <= now).map((x) => x.d).sort().pop(); if (!st) return null;
     const w = Math.floor((new Date(now + 'T00:00:00') - new Date(st + 'T00:00:00')) / (7 * 864e5)) + 1; return w >= 1 && w <= 24 ? w : null; };
@@ -1901,7 +1903,7 @@
     const full = FL.filter((f) => nameKey(f.name_ar).join(' ') === k.join(' ')); if (full.length === 1) return full[0];
     const fl = FL.filter((f) => { const t = nameKey(f.name_ar); return t.length >= 2 && t[0] === k[0] && t.slice(1).every((w) => k.includes(w)); });
     if (fl.length === 1) return fl[0];
-    /* والعكس: اسم البرش ناقص («مختار معزوز معزوز» = «مختار عبدالله معزوز») */
+    /* والعكس: اسم البرش ناقص */
     const ks = [...new Set(k)]; if (ks.length < 2) return null;
     const rv = FL.filter((f) => { const t = nameKey(f.name_ar); return t[0] === k[0] && ks.every((w) => t.includes(w)); });
     return rv.length === 1 ? rv[0] : null; };
@@ -2777,8 +2779,18 @@
   C.appVers = async (id) => { if (!ownerOnly()) return;
     const a = S.apps.find((x) => x.id === id); const vs = (await loadVers()).filter((v) => v.app_id === id).sort((x, y) => String(y.uploaded_at).localeCompare(String(x.uploaded_at)));
     modal('إصدارات ' + a.name, vs.length ? `<div class="tw"><table><tr><th>الإصدار</th><th>رُفع</th><th>الحجم</th><th>ملاحظات</th><th></th></tr>${vs.map((v) => `<tr><td>${esc(v.version || '—')} ${v.id === a.current_version ? chip('الحالي', 'ok') : ''}</td><td class="small">${fmtDT(v.uploaded_at)}<br>${esc(pName(v.uploaded_by))}</td><td class="num">${(v.size / 1024).toFixed(0)} ك.ب</td><td class="small">${esc(v.notes)}</td>
-      <td class="row">${v.id !== a.current_version ? `<button class="btn sm" onclick="C.appUse('${id}','${v.id}')">اعتماده</button>` : ''}<button class="btn sm" onclick="C.appDl('${id}','${v.id}')">تنزيل</button></td></tr>`).join('')}</table></div>` : '<div class="empty">لا توجد إصدارات.</div>', null, true);
+      <td class="row">${v.id !== a.current_version ? `<button class="btn sm" onclick="C.appUse('${id}','${v.id}')">اعتماده</button>` : ''}<button class="btn sm" onclick="C.appDl('${id}','${v.id}')">تنزيل</button>${v.id !== a.current_version ? `<button class="btn sm danger" onclick="C.appVerDel('${id}','${v.id}')">حذف</button>` : ''}</td></tr>`).join('')}</table></div>` : '<div class="empty">لا توجد إصدارات.</div>',
+      a.current_version && vs.some((v) => v.id !== a.current_version) ? `<button class="btn danger" onclick="C.appVerDel('${id}')">حذف كل الإصدارات القديمة (${vs.filter((v) => v.id !== a.current_version).length})</button><button class="btn" onclick="C.close()">إغلاق</button>` : null, true);
   };
+  /* حذف إصدار قديم (أو كل القديم) نهائيًا: الملف من التخزين ثم سجله. الإصدار الحالي لا يُحذف */
+  C.appVerDel = async (id, vid) => { if (!ownerOnly()) return;
+    S.apps = await D.select('org_apps'); const a = S.apps.find((x) => x.id === id); if (!a || !a.current_version) return;
+    const L = (await loadVers()).filter((v) => v.app_id === id && v.id !== a.current_version && (!vid || v.id === vid)); if (!L.length) return;
+    if (!(await confirmBox('حذف إصدارات قديمة', `<p>يُحذف نهائيًا من «${esc(a.name)}»: ${L.map((v) => esc(v.version || '—')).join('، ')}. لا يمكن التراجع، ويبقى الإصدار الحالي وبيانات البرنامج كما هي.</p>`, 'حذف نهائي', true))) return;
+    await busy(null, async () => { let n = 0;
+      try { for (const v of L) { await D.removeApp(v.path); await D.remove('org_app_versions', { eq: { id: v.id } }); n++; try { await (await caches.open('college-apps-v1')).delete('/__app/' + v.path); } catch (e) { /* لا ذاكرة */ } } }
+      finally { await loadVers(); }
+      toast(`حُذف ${n} من ${L.length}.`); C.appVers(id); }); };
   C.appUse = (id, vid) => { if (ownerOnly()) busy(null, async () => { await D.update('org_apps', { current_version: vid }, { eq: { id } }); S.apps = await D.select('org_apps'); C.close(); refresh(); toast('اعتُمد الإصدار المختار.'); }); };
   C.appDl = (id, vid) => ownerOnly() && busy(null, async () => { const a = S.apps.find((x) => x.id === id); const v = VERS[vid || a.current_version]; const b = await D.downloadApp(v.path);
     const x = document.createElement('a'); x.href = URL.createObjectURL(b); x.download = a.name + (v.version ? ' ' + v.version : '') + '.html'; document.body.appendChild(x); x.click(); setTimeout(() => { URL.revokeObjectURL(x.href); x.remove(); }, 1000); });
