@@ -239,7 +239,7 @@
 
   const LOGO_IMG = window.COLLEGE_LOGO || 'img/ju-emblem.png', BG_IMG = 'img/login-bg.jpg';
     let BRAND = null;
-  C.logout = async () => { vaClear(); await D.auth.signOut(); if (!FORCE_DEMO) DEMO = false; S.me = null; BRAND = null; qcClear(); clearCounts(); MF.f = 'all'; LEAD.member = false; try { localStorage.removeItem('lead-mode'); } catch (e) {}
+  C.logout = async () => { vaClear(); await D.auth.signOut(); if (!FORCE_DEMO) DEMO = false; S.me = null; BRAND = null; qcClear(); clearCounts(); MF.f = 'all'; ifSet('');
     /* لا تنتقل الصفحة المفتوحة ولا مرشحات المهام إلى من يدخل بعده على الجهاز نفسه */
     Object.assign(TQ, { tab: 'tasks', st: 'open', unit: '', mine: false }); history.replaceState(null, '', location.pathname + location.search); showLogin(); };
 
@@ -252,9 +252,7 @@
       S.me = a.me; S.acc = a.units || {}; S.glob = a.global || {}; S.appLv = a.apps || {}; S.duties = a.duties || {};
       await loadAll();
       $('#app').classList.remove('hidden', 'guest');
-      LEAD.member = false; try { localStorage.removeItem('lead-mode'); } catch (e) {}   /* لا تذكّر لواجهة العضو بين الدخولات */
-      renderShell();
-      go('home');   /* 2026-11-05: الدخول دائمًا على الرئيسية؛ لا تذكّر لآخر صفحة من الرابط */
+      await ifStart(true);   /* الدخول على الرئيسية، أو على شاشة اختيار الواجهة لمن له منصب وشعب */
       if (!DEMO) checkMustChange();
     } catch (e) { console.error(e); showLogin(pgErr(e)); }
   }
@@ -297,8 +295,8 @@
     ['units', 'الوحدات', 'cubes', () => false], ['committees', 'اللجان', 'users', () => false], ['-'], ['tasks', 'المهام والتكليفات', 'file'], ['mine', 'مهامي', 'clipboard', () => !!myFac() && viewRole() !== 'staff'], ['memberships', 'العضوية في الوحدات واللجان', 'users', () => !!myFac() && viewRole() !== 'staff'], ['alerts', 'تنبيهاتي', 'bell', () => !!myFac() && viewRole() !== 'staff'], ['advising', 'الإرشاد الأكاديمي', 'users', () => canAdvise()], ['portal', 'بوابة الطالب', 'file', () => portalAny()], ['honor', 'قائمة العميد الشرفية', 'user', () => canHonor()], ['annual', 'الجودة والمؤشرات', 'chart', () => annualSeen()],
     ['reports', 'التقارير', 'chart', () => gcap('reports')], ['settings', 'الإعدادات', 'gear', () => canSettings()]
   ];
-  const PAGE_DESC = { engines: 'روابط حسابات أعضاء هيئة التدريس في المحركات البحثية وتغطيتها', grads: 'أعداد إجمالية للخريجين حسب السنة والقسم والشطر', statsex: 'من لا يُحسب في الإحصاءات مع بقاء صلاحياته', advunit: 'توزيع الطلاب على المرشدين، وتجربة حساب الطالب', workflow: 'خلاصة للقيادة للعرض فقط', mgvis: 'لكل منصب ولكل عنصر: يظهر أو لا، والنطاق', progcat: 'كل البرامج المكتشفة وتصنيفها', collegeprogs: 'الخطة الدراسية والتوصيفات لكل برنامج', sources: 'مصدر كل قسم ومسؤوله وآخر تحديث واكتماله', honor: 'مرتبة حسب المجموع، مع الترتيب داخل القسم والشطر', portal: 'روابط البوابة ومرشدو البرامج', advising: 'طلابي المرشدون ورسائلهم', mine: 'مقرراتي ومتطلباتها هذا الفصل', myschedule: 'مقرراتي ومتطلباتها هذا الفصل', memberships: 'الجهات التي لي فيها دور', mycomms: 'الجهات التي لي فيها دور', alerts: 'ما يحتاج إجراءً مني', approvals: 'ما ينتظر اعتمادي' };
-  const TITLES = { approvals: 'بانتظار اعتمادي', lead: 'واجهة القيادة', positions: 'المناصب', home: 'الرئيسية', college: 'كلية الأعمال', vices: 'الوكالات', depts: 'الأقسام العلمية', units: 'الوحدات', committees: 'اللجان', tasks: 'المهام والتكليفات',
+  const PAGE_DESC = { posunits: 'العمادة أو الوكالة أو القسم: مهامها وأعضاؤها وما ينتظر اعتمادك', engines: 'روابط حسابات أعضاء هيئة التدريس في المحركات البحثية وتغطيتها', grads: 'أعداد إجمالية للخريجين حسب السنة والقسم والشطر', statsex: 'من لا يُحسب في الإحصاءات مع بقاء صلاحياته', advunit: 'توزيع الطلاب على المرشدين، وتجربة حساب الطالب', workflow: 'خلاصة للقيادة للعرض فقط', mgvis: 'لكل منصب ولكل عنصر: يظهر أو لا، والنطاق', progcat: 'كل البرامج المكتشفة وتصنيفها', collegeprogs: 'الخطة الدراسية والتوصيفات لكل برنامج', sources: 'مصدر كل قسم ومسؤوله وآخر تحديث واكتماله', honor: 'مرتبة حسب المجموع، مع الترتيب داخل القسم والشطر', portal: 'روابط البوابة ومرشدو البرامج', advising: 'طلابي المرشدون ورسائلهم', mine: 'مقرراتي ومتطلباتها هذا الفصل', myschedule: 'مقرراتي ومتطلباتها هذا الفصل', memberships: 'الجهات التي لي فيها دور', mycomms: 'الجهات التي لي فيها دور', alerts: 'ما يحتاج إجراءً مني', approvals: 'ما ينتظر اعتمادي' };
+  const TITLES = { posunits: 'جهاتي القيادية', choose: '', approvals: 'بانتظار اعتمادي', lead: 'واجهة القيادة', positions: 'المناصب', home: 'الرئيسية', college: 'كلية الأعمال', vices: 'الوكالات', depts: 'الأقسام العلمية', units: 'الوحدات', committees: 'اللجان', tasks: 'المهام والتكليفات',
     reports: 'التقارير', settings: 'الإعدادات', org: 'الهيكل التنظيمي', faculty: 'أعضاء هيئة التدريس', courses: 'المقررات والجداول', accounts: 'الحسابات والصلاحيات',
     audit: 'سجل التدقيق', apps: 'البرامج والتحديثات', ann: 'الإعلانات', backup: 'النسخ الاحتياطي والنقل', pseudo: 'الترميز المؤقت', identity: 'الهوية والواجهة', general: 'القوائم والإعدادات العامة',
     mpage: 'المؤشرات', mnode: 'المؤشرات', facdash: 'أعضاء هيئة التدريس', facreg: 'سجل الأعضاء', engines: 'المحركات البحثية', grads: 'خريجو البكالوريوس', statsex: 'المستثنون من الإحصاءات', feed: 'حالة التغذية', saqr: 'التصنيف السعودي (صقر)', advunit: 'وحدة الإرشاد', workflow: 'تقارير سير العمل في الكلية', mgvis: 'ظهور حساب الإدارة', progcat: 'إعدادات برامج الكلية', collegeprogs: 'برامج الكلية', sources: 'مصادر البيانات', honor: 'قائمة العميد الشرفية', portal: 'إدارة بوابة الطالب', advising: 'الإرشاد الأكاديمي', files: 'الملفات والمرفقات', notifs: 'الإشعارات', search: 'الاستعلامات', ws: 'الوحدات واللجان', assist: 'المرشد الأكاديمي والدعم الفني', forms: 'النماذج والتقارير', track: 'متابعة النماذج المطلوبة', perms: 'صلاحيات عضو هيئة التدريس', matrix: 'مصفوفة التكليفات والصلاحيات', myschedule: 'مهامي', mine: 'مهامي', memberships: 'العضوية في الوحدات واللجان', mycomms: 'العضوية في الوحدات واللجان', alerts: 'تنبيهاتي', annual: 'الجودة والمؤشرات' };
@@ -307,12 +305,13 @@
   const NAV_FALL = { alerts: 'home', notifs: 'home', unit: 'memberships', annual: 'memberships', portal: 'memberships', advunit: 'memberships' };
   const navOfUnit = (u) => !u ? 'home' : u.kind === 'unit' ? 'units' : u.kind === 'committee' ? 'memberships' : u.kind === 'department' ? 'depts' : u.id === rootId() ? 'college' : u.kind === 'leadership' ? 'vices' : 'college';
   function renderShell() {
+    $('#app').classList.toggle('m-fac', LEAD.member && ifDual());
     const st = S.settings; applyTheme(st.theme); demoTag(st.demoBadge);
     $('#brand').innerHTML = `<img src="${attr(st.logo || LOGO_IMG)}" alt="" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'"><span class="emb" style="display:none">${emblem()}</span><div><b>${esc(st.university || 'جامعة الجوف')}</b><span dir="ltr">${esc(st.universityEn || 'Jouf University')}</span></div>`;
     const roleTxt = isAdmin() ? 'مدير النظام' : leadTitle() ? leadTitle() : (S.me.faculty_id ? 'عضو هيئة التدريس' : 'مستخدم');
     const ini = (S.me.name || '؟').replace(/^(د|أ|م)\.\s*/, '').trim().charAt(0);
     $('#topbar').innerHTML = `<button class="ib" id="menuBtn" style="display:none" aria-label="القائمة">${icon('menu')}</button>
-      <span class="ttl" id="topTitle"></span><span class="grow"></span>${LEAD.member && isMgmt() ? `<div class="leadsw" role="group" aria-label="الواجهة"><button class="${LEAD.member ? '' : 'on'}" onclick="C.leadMode(false)">واجهة القيادة</button><button class="${LEAD.member ? 'on' : ''}" onclick="C.leadMode(true)">أعمالي كعضو هيئة تدريس</button></div>` : ''}
+      <span class="ttl" id="topTitle"></span><span class="grow"></span>${LEAD.sel && ifDual() ? `<button class="ifsw" onclick="C.leadMode(${!LEAD.member})" title="التبديل دون خروج">↔ ${LEAD.member ? 'واجهة القيادة' : 'أعمالي التدريسية'}</button>` : ''}
       <button class="ib" onclick="C.fullscreen()" aria-label="ملء الشاشة" title="ملء الشاشة">${icon('expand')}</button>
       ${canSettings() ? `<button class="ib" onclick="C.go('settings')" aria-label="الإعدادات" title="الإعدادات">${icon('gear')}</button>` : ''}
       <button class="ib" onclick="C.go('notifs')" aria-label="الإشعارات" title="الإشعارات">${icon('bell')}<span class="badge hidden" id="bellN"></span></button>
@@ -332,7 +331,7 @@
       `<div class="foot">${esc(st.collegeName || 'كلية الأعمال')} · نظام إدارة الكلية ${VERSION}${DEMO ? '<br>نسخة تجريبية' : ''}</div>`);
     $('#menuBtn').onclick = (e) => { e.stopPropagation(); $('#side').classList.toggle('open'); };
     document.addEventListener('click', (e) => { if ($('#side').classList.contains('open') && !$('#side').contains(e.target)) $('#side').classList.remove('open'); });
-    vaBar(); bellCount(); refreshUrgent(); renderDock(S.settings.assist, true); if (!staff && isMgmt()) S._teachP = mgmtTeach();
+    vaBar(); bellCount(); refreshUrgent(); renderDock(S.settings.assist, true);
   }
   const go = (C.go = (page, opts) => {
     if (S.me && SET_PAGES.includes(page) && !canSettings()) { toast('الإعدادات لمدير النظام ومن يحدده.', true); page = 'home'; opts = {}; }
@@ -343,16 +342,19 @@
     if (VIEW.page === 'app' && page !== 'app' && window.__CAPP && window.__CAPP.busy()) { if (!window.confirm('لم يكتمل حفظ بيانات البرنامج بعد. هل تغادر؟')) return; }
     if (page === 'advising') { page = 'mine'; opts = { tab: 'adv' }; }   /* الإرشاد تبويب في «مهامي» */
     if (page === 'approvals' && S.me && !isMgmt()) { page = 'memberships'; opts = {}; }   /* اعتمادات الجهة في صفحتها، والتدريسية في «مهامي» */
+    if (S.me && ifDual() && !LEAD.sel) { page = 'choose'; opts = {}; } else if (page === 'choose') { page = 'home'; opts = {}; }
+    $('#app').classList.toggle('choosing', page === 'choose');
+    if (page === 'posunits' && !(isMgmt() && !LEAD.member)) { page = 'memberships'; opts = {}; }
     if (page === 'mine') MF.tab = (opts && opts.tab) || '';
     VIEW = Object.assign({ page }, opts || {});
     $('#side').classList.remove('open');
     let navKey = page === 'unit' ? ($('#side .nav[data-p="u:' + VIEW.id + '"]') ? 'u:' + VIEW.id : navOfUnit(unit(VIEW.id))) : ((opts && opts.nav) || NAV_OF[page] || page);
-    if (!$('#side .nav[data-p="' + navKey + '"]')) navKey = NAV_FALL[page] || navKey;
+    if (!$('#side .nav[data-p="' + navKey + '"]')) navKey = (page === 'unit' && isMgmt() && !LEAD.member && isPosUnit(unit(VIEW.id)) ? 'posunits' : NAV_FALL[page]) || navKey;
     $$('#side .nav').forEach((b) => b.classList.toggle('on', b.dataset.p === navKey)); mgSync();
     const h = '#p=' + page + (VIEW.id ? '&id=' + VIEW.id : ''); if (location.hash !== h) history.replaceState(null, '', h);
     const title = page === 'unit' ? uName(VIEW.id) : page === 'mnode' ? ((hlTree().find((x) => x.id === VIEW.id) || {}).t || TITLES.mnode) : page === 'app' ? '' : page === 'apps' && !manageAny() ? 'برامجي' : page === 'settings' && viewRole() === 'staff' ? 'حسابي' : (TITLES[page] || '');
     $('#topTitle').textContent = page === 'home' ? '' : title;
-    const flush = page === 'home' || page === 'app';
+    const flush = page === 'home' || page === 'app' || page === 'choose';
     $('#main').classList.toggle('flush', flush);
     const v = $('#view');
     v.innerHTML = (DEMO && !flush ? '<div class="banner">نسخة تجريبية ببيانات وهمية: جرّب كل الشاشات، ولا يُحفظ شيء بعد إعادة تحميل الصفحة.</div>' : '') +
@@ -360,7 +362,7 @@
       (PII_PAGES.includes(page) || (page === 'mine' && MF.tab === 'adv') ? PII_NOTE : '') +
       (flush || ['saqr', 'engines', 'grads'].includes(page) ? '' : `<div class="pghead page-hero"><div class="ph-t"><h1>${esc(title)}</h1>${PAGE_DESC[page] ? `<p>${esc(PAGE_DESC[page])}</p>` : ''}<div class="ph-chips">${PAGE_DESC[page] ? heroChips() : ''}</div></div>${NAV_OF[page] === 'settings' && viewRole() !== 'staff' ? `<button class="btn sm noprint" onclick="C.go('settings')">${icon('back')}الإعدادات</button>` : ''}</div>`) +
       '<div id="printHead" class="printhead"></div><div id="pg"></div>';
-    const fn = { home: pgHome, college: pgCollege, vices: () => pgList(['leadership', 'administration'], true), depts: () => pgList(['department']), units: () => pgList(['unit']), committees: () => pgList(['committee']),
+    const fn = { home: pgHome, choose: pgChoose, posunits: () => pgComms(true), college: pgCollege, vices: () => pgList(['leadership', 'administration'], true), depts: () => pgList(['department']), units: () => pgList(['unit']), committees: () => pgList(['committee']),
       ws: pgWs, tasks: pgTasks, org: pgOrg, unit: pgUnit, faculty: pgFaculty, courses: pgCourses, reports: pgReports, accounts: pgAccounts, audit: pgAudit, settings: pgSettings,
       general: pgGeneral, identity: pgIdentity, mnode: pgMNode, facdash: pgFacDash, facreg: pgFacReg, engines: pgEngines, grads: pgGrads, statsex: pgStatsEx, feed: pgFeed, saqr: pgSaqr, apps: pgApps, app: pgApp, ann: pgAnn, backup: pgBackup, pseudo: pgPseudo, files: pgFiles, notifs: pgNotifs, search: pgSearch, assist: pgAssist, forms: pgForms, track: pgTrack, perms: pgPerms, matrix: pgMatrix, lead: pgLead, mpage: pgMPage, advunit: pgAdvUnit, workflow: pgWorkflow, mgvis: pgMgVis, progcat: pgProgCat, collegeprogs: pgProgs, sources: pgSources, honor: pgHonor, portal: pgPortal, advising: pgAdvising, approvals: pgApprovals, positions: pgPositions, myschedule: pgMine, mine: pgMine, memberships: pgComms, mycomms: pgComms, alerts: pgAlerts, annual: pgAnnual }[page] || pgHome;
     const pf0 = performance.now(), pfN = PERF.n;
@@ -619,6 +621,16 @@
      مساحة عمل الجهة: المهام والطلبات، الأعضاء، البرامج، السجل
      ===================================================================== */
   const WS = { tab: 'tasks', status: 'open', arch: false };
+  const UT = [['tasks', 'المهام والطلبات'], ['forms', 'النماذج والتقارير'], ['members', 'الأعضاء'], ['apps', 'البرامج'], ['hist', 'السجل']];
+  /* تبويبات صفحة الوحدة أو اللجنة لمن هو فيها: من org_settings.data.unitTabs {head, member}. والإخفاء عرض فقط. الجهات القيادية ومدير النظام: كل التبويبات */
+  const UT_DEF = { head: ['tasks', 'members'], member: ['tasks'] };
+  const utSet = (k) => { const l = ((S.settings || {}).unitTabs || {})[k]; return Array.isArray(l) && l.length ? l : UT_DEF[k]; };
+  const utTabs = (u) => { const m = myDirect().filter((x) => x.unit_id === u.id); return isAdmin() || isPosUnit(u) || !m.length ? UT.map((t) => t[0]) : utSet(m.some((x) => x.position === 'head') ? 'head' : 'member'); };
+  const utPanel = () => `<div class="panel" style="margin-top:14px"><h3 style="margin:0 0 4px">تبويبات صفحة الوحدة أو اللجنة</h3><p class="small muted" style="margin:0 0 10px">ما يراه رئيس الجهة وعضوها. إخفاء التبويب لا يحذف محتواه ولا يغيّر الصلاحيات، ومدير النظام يرى كل التبويبات دائمًا.</p>
+    <div class="tw"><table><tr><th>التبويب</th><th>رئيس الجهة</th><th>العضو</th></tr>${UT.map(([k, t]) => `<tr><td>${t}</td>${['head', 'member'].map((r) => `<td><input type="checkbox" data-ut="${r}|${k}" aria-label="${t}" ${k === 'tasks' ? 'checked disabled' : utSet(r).includes(k) ? 'checked' : ''}></td>`).join('')}</tr>`).join('')}</table></div>
+    <div class="row" style="margin-top:12px"><button class="btn pri" onclick="C.utSave(this)">حفظ التبويبات</button></div></div>`;
+  C.utSave = (btn) => busy(btn, async () => { const o = { head: [], member: [] }; $$('[data-ut]').forEach((e) => { const [r, k] = e.dataset.ut.split('|'); if (e.checked) o[r].push(k); });
+    const d = Object.assign({}, S.settings, { unitTabs: o }); await D.update('org_settings', { data: d }, { eq: { id: 1 } }); S.settings = d; toast('حُفظت التبويبات.'); });
   async function pgUnit() {
     const u = unit(VIEW.id); if (!u) return '<div class="panel">الجهة غير موجودة.</div>';
     if (VIEW.tab) { WS.tab = VIEW.tab; delete VIEW.tab; }
@@ -634,7 +646,8 @@
     if (S.members.some((m) => m.unit_id === u.id && m.faculty_id === myFac() && activeM(m))) { await mineData().catch(() => {}); const L = unitLinks(u), ap = anHead(u.id) ? apprOf(u.id) : [];
       head += (ap.length ? `<div class="panel" style="border-inline-start:5px solid var(--late)"><h2 style="margin-top:0">بانتظار اعتمادي (${apprCnt(u.id)})</h2>${apprList(ap)}</div>` : '') + (L.length ? `<div class="unit-links noprint">${L.map(linkBtn).join('')}</div>` : ''); }
     if (!can) return head + '<div class="panel"><h2>لا تملك صلاحية الاطلاع على أعمال هذه الجهة</h2><p class="muted">يمنح مدير النظام الصلاحيات حسب الدور والجهة. إن كنت عضوًا فيها فتأكد أن حسابك مرتبط بسجلك في قاعدة أعضاء هيئة التدريس.</p></div>';
-    const tabs = [['tasks', 'المهام والطلبات'], ['forms', 'النماذج والتقارير'], ['members', 'الأعضاء'], ['apps', 'البرامج'], ['hist', 'السجل']];
+    const keep = utTabs(u), tabs = UT.filter((t) => keep.includes(t[0])).map((t) => t[0] === 'tasks' && keep.length === 1 ? ['tasks', 'المهام'] : t);
+    if (!keep.includes(WS.tab)) WS.tab = keep[0];
     let body = '';
     if (WS.tab === 'tasks') body = await unitTasks(u);
     else if (WS.tab === 'members') body = `<div class="row" style="margin-bottom:10px"><span class="grow"></span>${cap(u.id, 'manage') ? `<button class="btn sm" onclick="C.memAdd('${u.id}')">إضافة عضو</button>` : ''}</div>${membersHtml(u.id, true)}`;
@@ -996,7 +1009,7 @@
     const sc = S.sched || { my: [], mine: [], courses: [] }, reqs = [...new Map([...r1, ...r2].map((q) => [q.id, q])).values()];
     const urg = buildUrgent(sc.my, reqs.filter((q) => q.assignee_faculty === mf || mem.some((m) => m.unit_id === q.unit_id && ['head', 'deputy'].includes(m.position))));
     urg.push(...an.items); urg.push(...await advUrgent().catch(() => [])); urg.sort((a, b) => (b.late - a.late) || ((a.n == null ? 1e9 : a.n) - (b.n == null ? 1e9 : b.n)));
-    S.urgentN = urg.length; S._urg = urg; S._anOpen = an; S.mineN = (sc.my || []).reduce((t, c) => t + reqCols().filter((col) => reqNow(c, col)).length, 0); S._appr = await approvalsOf(urg).catch(() => []); S.memN = units.length;
+    S.urgentN = urg.length; S._urg = urg; S._anOpen = an; S.mineN = (sc.my || []).reduce((t, c) => t + reqCols().filter((col) => reqNow(c, col)).length, 0); S._appr = await approvalsOf(urg).catch(() => []); S.memN = comMem().length;
     return { sc, reqs, mem, urg };
   }
   /* المطلوب الآن من صاحب الحساب في متطلب: ما فيه نقص، أو ما بلغ موعده ولم يكتمل (بقواعد buildUrgent نفسها). ما لم يبدأ ولا موعد له لا يُعدّ */
@@ -1114,10 +1127,14 @@
     const add = (k) => L.push({ t: LINKS[k][0], ic: LINKS[k][2], act: `C.go('${k}')` }), pu = (S.settings || {}).portalUnits || {};
     if (u.id === advUnit() && canAdvUnit()) add('advunit'); if (annualSeen()) add('annual'); if (PORTAL_KINDS.some(([k]) => pu[k] === u.id && portalCan(k))) add('portal'); return L; };
   const linkBtn = (x) => `<button class="btn" onclick="${x.act}">${icon(x.ic)}${esc(x.t)}</button>`;
-  async function pgComms() {
+  /* المناصب (العمادة والوكالات والإدارة والأقسام) في «جهاتي القيادية»، والوحدات واللجان في «العضوية». ومن لا واجهة قيادة له تبقى جهاته كلها في «العضوية» */
+  const posMem = () => myDirect().filter((m) => m.position === 'head' && isPosUnit(unit(m.unit_id)));
+  const comMem = () => myDirect().filter((m) => !(isMgmt() && isPosUnit(unit(m.unit_id))));
+  async function pgComms(pos) {
+    pos = pos === true;
     mineCss(); await mineData().catch(() => {}); navBadge();
     if (!myFac()) return '<div class="empty">حسابك غير مرتبط بسجل عضو هيئة تدريس، فلا تظهر عضوياتك. يربطه مدير النظام من «الحسابات والصلاحيات» (أو يُربط تلقائيًا إن تطابق بريد الحساب مع بريدك في قاعدة الأعضاء).</div>';
-    const mem = myDirect().filter((m) => { const u = unit(m.unit_id); return u && u.status !== 'archived'; })
+    const mem = (pos ? posMem() : comMem()).filter((m) => { const u = unit(m.unit_id); return u && u.status !== 'archived'; })
       .sort((a, b) => ((ROLE_ORD[a.position] ?? 9) - (ROLE_ORD[b.position] ?? 9)) || uName(a.unit_id).localeCompare(uName(b.unit_id), 'ar'));
     const [reqs, fac, acc] = await Promise.all([mem.length ? D.select('org_requests', { in: { unit_id: mem.map((m) => m.unit_id) } }).catch(() => []) : [],
       D.select('org_app_fac', { eq: { faculty_id: myFac() } }).catch(() => []), D.select('org_app_access', { eq: { profile_app_id: S.me.app_id } }).catch(() => [])]);
@@ -1126,16 +1143,16 @@
     const entry = (u) => { const a = u.entry_app && S.apps.find((x) => x.id === u.entry_app && x.active !== false); return a && appLv(a) !== 'none' ? a : null; };
     const lateN = (uid) => reqs.filter((q) => q.unit_id === uid && q.kind !== 'inquiry' && !q.archived && !['done', 'rejected'].includes(q.status) && q.due_date && q.due_date < today()).length;
     const cards = mem.map((m) => { const u = unit(m.unit_id), a = entry(u), n = openN(u.id), l = lateN(u.id), r = ROLE_LBL[m.position] || [POS[m.position] || m.position, ''], w = m.position === 'head' ? waitN(u.id) : 0;
-      return itemCard({ title: u.name, color: unitColor(u.id), sub: (u.parent_id ? uName(u.parent_id) + ' · ' : '') + (m.position === 'head' ? 'صفحة الجهة' : a ? 'يفتح: ' + a.name : 'مساحة عمل الجهة'), act: a && m.position !== 'head' ? `C.appOpen('${a.id}')` : `C.go('unit',{id:'${u.id}'})`, chips: `<span class="role-b">${esc(r[0])}</span>`,
+      return itemCard({ title: u.name, color: unitColor(u.id), sub: (u.parent_id ? uName(u.parent_id) + ' · ' : '') + (a ? a.name : KIND[u.kind] || ''), act: `C.go('unit',{id:'${u.id}'})`, chips: `<span class="role-b">${esc(r[0])}</span>`,
         nums: numBox(S.members.filter((x) => x.unit_id === u.id && activeM(x)).length, 'الأعضاء') + numBox(n, 'مهام مفتوحة') + (l ? numBox(l, 'متأخرة', 'bad') : '') + (m.position === 'head' ? numBox(w, 'بانتظار الاعتماد') : '') }); }).join('');
     const memStats = mem.length ? `<div class="stat-row">${statCard(mem.length, 'جهاتي', mem.filter((m) => m.position === 'head').length + ' برئاستي', 'violet')}${statCard(mem.reduce((t, m) => t + openN(m.unit_id), 0), 'مهام مفتوحة', 'في جهاتي', 'orange')}${(() => { const l = mem.reduce((t, m) => t + lateN(m.unit_id), 0); return statCard(l, 'متأخرة', l ? 'تجاوزت موعدها' : 'لا شيء متأخر', l ? 'red' : 'green'); })()}${mem.some((m) => m.position === 'head') ? statCard(mem.filter((m) => m.position === 'head').reduce((t, m) => t + waitN(m.unit_id), 0), 'بانتظار الاعتماد', 'في جهات برئاستي', 'pink') : ''}</div>` : '';
     /* صلاحيات خاصة: فردية (org_app_access / org_app_fac) أو دور عام (org_app_duties) على برنامج ليست لي عضوية في جهته ولا هو وجهة دخول لجهة من جهاتي */
     const mine = new Set(mem.map((m) => m.unit_id)), viaEntry = new Set(mem.map((m) => (unit(m.unit_id) || {}).entry_app).filter(Boolean));
     const ids = new Set([...fac, ...acc].filter((x) => x.level && x.level !== 'none').map((x) => x.app_id).concat(Object.keys(S.duties || {})));
-    const special = S.apps.filter((a) => ids.has(a.id) && a.active !== false && appLv(a) !== 'none' && !mine.has(a.unit_id) && !viaEntry.has(a.id))
+    const special = pos ? [] : S.apps.filter((a) => ids.has(a.id) && a.active !== false && appLv(a) !== 'none' && !mine.has(a.unit_id) && !viaEntry.has(a.id))
       .sort((a, b) => a.name.localeCompare(b.name, 'ar'));
     const LVL = { manage: ['إدارة', 'brass'], use: ['استخدام', 'ok'], view: ['اطلاع', ''] };
-    const links = [canAdvUnit() && 'advunit', annualSeen() && 'annual', portalAny() && 'portal'].filter(Boolean);
+    const links = pos ? [] : [canAdvUnit() && 'advunit', annualSeen() && 'annual', portalAny() && 'portal'].filter(Boolean);
     if (!mem.length && !special.length) return '<div class="empty">ليست لك عضوية في جهة حاليًا. لإضافتك تواصل مع مدير النظام.</div>';
     return (mem.length ? memStats + `<div class="item-grid">${cards}</div>` : '<div class="empty">ليست لك عضوية في جهة حاليًا. لإضافتك تواصل مع مدير النظام.</div>') +
       (links.length ? `<h3 style="margin:22px 0 8px;font-size:15px">صفحات العمل في جهاتي</h3><div class="clist">${links.map((k) => `<button onclick="C.go('${k}')" style="padding:9px 14px">${icon(LINKS[k][2])}<span class="grow"><b>${LINKS[k][0]}</b><span class="small muted" style="display:block">${LINKS[k][1]}</span></span>${icon('chev')}</button>`).join('')}</div>` : '') +
@@ -2302,7 +2319,7 @@
     try { const a = await D.rpc('org_my_access');
       if (!a || !a.me || (id ? a.me.app_id !== id : !a.me.is_admin)) throw new Error('القاعدة لا تدعم «عرض كعضو» بعد: نفّذ database/81_demo_accounts.sql.');
       /* لا يبقى في الذاكرة شيء مما حُمِّل بحساب المدير */
-      Object.keys(S).filter((k) => k[0] === '_' && k !== '_anns').forEach((k) => delete S[k]); clearCounts(); MF.f = 'all'; LEAD.member = false; S.sched = null; PS.view = false;
+      Object.keys(S).filter((k) => k[0] === '_' && k !== '_anns').forEach((k) => delete S[k]); clearCounts(); MF.f = 'all'; LEAD.member = false; LEAD.sel = ''; S._teach = 0; S.sched = null; PS.view = false;
       Object.assign(TQ, { tab: 'tasks', st: 'open', unit: '', mine: false });
       S.me = a.me; S.acc = a.units || {}; S.glob = a.global || {}; S.appLv = a.apps || {}; S.duties = a.duties || {}; VA.name = id ? a.me.name : '';
       await loadAll();
@@ -2310,8 +2327,8 @@
   };
   const vaBusy = () => VIEW.page === 'app' && window.__CAPP && window.__CAPP.busy();
   C.viewAs = (id) => busy(null, async () => { const p = prof(id); if (!(VA.id || isAdmin()) || !p || !p.active || !isDemoAcc(p)) throw new Error('العرض لمدير النظام، وللحسابات التجريبية النشطة فقط.');
-    if (vaBusy()) throw new Error('انتظر حتى يكتمل حفظ البرنامج المفتوح.'); await vaSwap(id); C.close(); renderShell(); go('home'); });
-  C.viewEnd = () => busy(null, async () => { if (!VA.id) return; await vaSwap(null); C.close(); renderShell(); AQ.tab = 'demo'; go('accounts'); });
+    if (vaBusy()) throw new Error('انتظر حتى يكتمل حفظ البرنامج المفتوح.'); await vaSwap(id); C.close(); await ifStart(); });
+  C.viewEnd = () => busy(null, async () => { if (!VA.id) return; await vaSwap(null); C.close(); await teachN(); if (ifDual()) LEAD.sel = 'lead'; renderShell(); AQ.tab = 'demo'; go('accounts'); });
   const vaClear = () => { if (VA.id && DEMO) DM().viewAs(null); VA.id = null; VA.name = ''; vaBar(); };
   function vaBar() { let e = $('#vaBar'); if (!VA.id) { if (e) e.remove(); document.body.classList.remove('va'); return; }
     if (!e) { e = document.createElement('div'); e.id = 'vaBar'; e.className = 'noprint'; e.setAttribute('role', 'status'); document.body.prepend(e); } document.body.classList.add('va');
@@ -2662,7 +2679,7 @@
         <div class="formgrid"><label class="f">آخر موعد لتسليم ملف المقرر (الفصل الحالي)<input type="date" id="al_due" value="${attr(al.fileDue || '')}"></label>
           <label class="f">يبدأ التنبيه قبل الموعد بـ (يوم)<input type="number" id="al_lead" min="0" max="60" value="${attr(al.leadDays)}"></label></div>`; })()}
       <p class="small muted">تُضغط الصور تلقائيًا وتُحفظ مع إعدادات النظام، فتنتقل مع النسخة الشاملة عند النقل.</p>
-      <div class="row" style="margin-top:12px"><button class="btn pri" onclick="C.idSave(this)">حفظ الهوية</button></div></div>${hlPanel()}`;
+      <div class="row" style="margin-top:12px"><button class="btn pri" onclick="C.idSave(this)">حفظ الهوية</button></div></div>${utPanel()}${hlPanel()}`;
   }
   const thRead = () => { const g = (k) => document.getElementById('th_' + k); if (!g('primary')) return null; const t = {}; ['primary', 'bar', 'frame1', 'frame2'].forEach((k) => { t[k] = g(k).value; }); return t; };
   const idKeep = () => { ['iU:university', 'iUe:universityEn', 'iC:collegeShort', 'iCf:collegeName', 'iS:slogan', 'iF:footer', 'iA:about'].forEach((p) => { const [i, k] = p.split(':'); const e = document.getElementById(i); if (e) IDN[k] = e.value.trim(); }); const t = thRead(); if (t) IDN.theme = Object.assign({}, (S.settings.theme || {}), t);
@@ -3944,9 +3961,25 @@ window.storage={get:function(k){return Promise.resolve(m.has(k)?{key:k,value:m.g
   /* ===== واجهة القيادة (الملف 32): الصلاحية من المنصب في الهيكل، والمحتوى لنطاقه فقط، من البيانات الموجودة دون نسخها ===== */
   const myHeads = () => myDirect().filter((m) => m.position === 'head');
   const isLeader = () => myHeads().length > 0;
-  const LEAD = { member: (() => { try { return localStorage.getItem('lead-mode') === 'member'; } catch (e) { return false; } })() };
+  const LEAD = { member: false, sel: '' };
+  /* واجهتان للقيادي الذي له شعب (2026-12-28): القيادة وأعماله كعضو. sel الاختيار ('' = لم يختر، lead، member)، ويبقى عند تحديث الصفحة (sessionStorage) حتى الخروج */
+  const isPosUnit = (u) => !!u && (!u.parent_id || ['leadership', 'administration', 'department'].includes(u.kind));
+  const ifDual = () => !!S._teach && myHeads().some((m) => { const u = unit(m.unit_id); return u && (!u.parent_id || u.kind === 'leadership' || u.kind === 'department'); });
+  const ifSet = (v) => { LEAD.sel = v; LEAD.member = v === 'member'; if (VA.id) return; try { if (v) sessionStorage.setItem('iface', S.me.app_id + '|' + v); else sessionStorage.removeItem('iface'); localStorage.removeItem('lead-mode'); } catch (e) {} };
+  const teachN = async () => { S._teach = 0; const t = curTerm(), f = myFac(); if (!t || !f || !isMgmt()) return; S._teach = ((await D.rpc('faculty_courses', { p_faculty: f, p_term: t.id }).catch(() => [])) || []).length; };
+  const ifStart = async (keep) => { LEAD.sel = ''; LEAD.member = false; await teachN();
+    if (keep && ifDual()) { let v = ''; try { v = sessionStorage.getItem('iface') || ''; } catch (e) {} const [a, m] = v.split('|'); if (a === S.me.app_id && (m === 'lead' || m === 'member')) ifSet(m); }
+    renderShell(); go('home'); };
   const leadTitle = () => { const h = myHeads().map((m) => unit(m.unit_id)).filter(Boolean); if (!h.length) return ''; if (h.some((u) => !u.parent_id)) return 'عميد الكلية'; if (h.some((u) => u.kind === 'leadership')) return 'وكيل الكلية'; return 'رئيس ' + (h.find((u) => u.kind === 'department') || h[0]).name; };
-  C.leadMode = (m) => { LEAD.member = !!m; try { localStorage.setItem('lead-mode', m ? 'member' : 'lead'); } catch (e) {} renderShell(); go('home'); };
+  C.leadMode = (m) => { if (!ifDual()) return; if (vaBusy()) return toast('انتظر حتى يكتمل حفظ البرنامج المفتوح.', true); ifSet(m ? 'member' : 'lead'); renderShell(); go('home'); };
+  /* شاشة الاختيار بعد الدخول */
+  function pgChoose() {
+    const card = (cl, ic, t, d, id, fn) => `<button class="if-card ${cl}" onclick="${fn}"><span class="if-ic">${icon(ic)}</span><b>${t}</b><span class="if-d">${d}</span><span class="if-n" id="${id}">&nbsp;</span></button>`;
+    VIEW.after = () => mineData().then(() => { const put = (id, n, a, z) => { const e = $('#' + id); if (e) { e.textContent = n ? a + ': ' + n : z; e.classList.toggle('hot', !!n); } }; put('ifL', apprN(), 'بانتظار اعتمادك', 'لا شيء بانتظار اعتمادك'); put('ifM', S.mineN, 'مطلوب منك في مقرراتك', 'لا شيء مطلوب منك الآن'); }).catch(() => {});
+    return `<div class="if-wrap"><h1>${esc(WELCOME())}</h1><p>${esc(leadTitle())} — اختر الواجهة التي تريد العمل فيها، ويمكنك التبديل بينهما في أي وقت من أعلى الصفحة.</p><div class="if-grid">
+      ${card('lead', 'chart', 'واجهة القيادة', ['التصنيف السعودي (صقر)', 'البرامج', 'الجداول', 'الأعضاء', 'الطلاب', canHonor() ? 'قائمة العميد' : '', 'الاعتمادات'].filter(Boolean).join(' · '), 'ifL', 'C.leadMode(false)')}
+      ${card('fac', 'book', 'أعمالي كعضو هيئة التدريس', 'جدولي وتنبيهاتي · مهامي ومتطلبات مقرراتي · العضوية في الوحدات واللجان', 'ifM', 'C.leadMode(true)')}</div></div>`;
+  }
   /* النطاق: جهاته وما تحتها. الحماية الفعلية في القاعدة (org_caps وcan_see_course وannual_level) */
   const leadScope = () => { const set = new Set(); myHeads().forEach((m) => { const add = (id) => { if (set.has(id)) return; set.add(id); S.units.filter((u) => u.parent_id === id).forEach((u) => add(u.id)); }; add(m.unit_id); });
     const all = isAdmin() || myHeads().some((m) => { const u = unit(m.unit_id); return u && !u.parent_id; }), quality = all || set.has('u-quality');
@@ -4264,9 +4297,7 @@ window.storage={get:function(k){return Promise.resolve(m.has(k)?{key:k,value:m.g
   const mgSync = () => document.querySelectorAll('.nav-grp').forEach((g) => { if (g.querySelector('.nav-gb .nav.on')) { g.classList.add('open'); g.querySelector('.nav-gh').setAttribute('aria-expanded', 'true'); } });
   C.mAn = (tab) => { ANQ.tab = tab; go('annual', { nav: 'an' + tab }); };
   const mgmtNav = (foot) => { const a = (p, ic, t, fn, sub) => `<button class="nav${sub ? ' nav-s' : ''}" data-p="${p}" onclick="${fn}">${sub ? '' : icon(ic)}${esc(t)}</button>`;
-    return a('home', 'home', 'الرئيسية', "C.go('home')") + '<div id="navTeach"></div>' + hmNav(a) + foot; };
-  /* رابط واحد لمن يدرّس مقررات هذا الفصل */
-  const mgmtTeach = async () => { const t = curTerm(), f = myFac(); if (!t || !f) return; const l = await D.rpc('faculty_courses', { p_faculty: f, p_term: t.id }).catch(() => []), e = $('#navTeach'); S._teach = (l || []).length; if (e && S._teach) e.innerHTML = `<button class="nav nav-teach" onclick="C.leadMode(true)">${icon('book')}<span class="grow">أعمالي التدريسية<small>جدولي ومقرراتي ومتطلباتها</small></span></button>`; };
+    return a('home', 'home', 'الرئيسية', "C.go('home')") + (posMem().length ? a('posunits', 'sitemap', 'جهاتي القيادية', "C.go('posunits')") : '') + hmNav(a) + foot; };
   const mgDept = (it) => { if (mgWide(it || 'sch')) return ''; const d = myHeads().map((m) => unit(m.unit_id)).find((u) => u && u.kind === 'department'); return d ? opsDKey(d.name) : ''; };
   /* حالة البرنامج المربوط: جاهز للفتح، أو السبب والمطلوب */
   const mgTool = (key, name) => { const id = (S.settings || {})[key], a = id && (S.apps || []).find((x) => x.id === id);
@@ -4373,9 +4404,9 @@ window.storage={get:function(k){return Promise.resolve(m.has(k)?{key:k,value:m.g
     else body = hmNums(direct);
     if (n.id === 'fac') body += sxLine(X.vals); if (n.id === 'res') body += sxLine(X.vals, 'OPS-RES-PAPERS');
     return mgCard({ t: vs, ic: n.ic, c: hmColor(n), act: groups.length || anyV(direct) ? act : '', cls: n.id === 'stu' ? 'mg-stu' : direct.length > 4 || groups.length ? 'mg-3' : '', body, foot }); };
-  async function pgMgmt() { mineCss(); if (isAdmin() && !S._pcDisc) { S._pcDisc = 1; await D.rpc('programs_discover').catch(() => 0); } const X = await hmData(); await S._teachP; const wide = isAdmin() || mgWide('progs');
+  async function pgMgmt() { mineCss(); if (isAdmin() && !S._pcDisc) { S._pcDisc = 1; await D.rpc('programs_discover').catch(() => 0); } const X = await hmData(); const wide = isAdmin() || mgWide('progs');
     const n = apprN(), newP = isAdmin() ? (S.programs || []).filter((g) => progCat(g) === 'pending').length : 0;
-    return `<div class="homebody">${DEMO ? '<div class="banner">نسخة تجريبية ببيانات وهمية.</div>' : ''}${pageHero(WELCOME(), isAdmin() && !isLeader() ? 'مدير النظام · الكلية' : leadTitle() + (wide ? ' · الكلية' : ''), true, S._teach ? `<button class="btn hero-teach" onclick="C.leadMode(true)">${icon('book')}أعمالي التدريسية</button>` : '')}
+    return `<div class="homebody">${DEMO ? '<div class="banner">نسخة تجريبية ببيانات وهمية.</div>' : ''}${pageHero(WELCOME(), isAdmin() && !isLeader() ? 'مدير النظام · الكلية' : leadTitle() + (wide ? ' · الكلية' : ''), true)}
       ${n ? `<button class="mg-appr" onclick="C.go('approvals')">${icon('clipboard')}بانتظار اعتمادك: ${n}</button>` : ''}
       ${newP ? `<button class="mg-appr" onclick="C.go('progcat')">${icon('book')}برامج جديدة بانتظار اعتمادك: ${newP}</button>` : ''}
       <div class="mg-grid">${hlTree().filter(hmVis).map((x) => hmCard(x, X)).join('')}</div></div>`; }
