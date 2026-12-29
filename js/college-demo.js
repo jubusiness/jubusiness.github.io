@@ -321,6 +321,7 @@
         if (f && T.org_app_duties.some((d) => d.app_id === a.id && d.faculty_id === f.id)) extra = 'use';
         /* الملف 15: الدور في المقرر = «استخدام» لبرنامج ملف المقرر، و«اطلاع» لبرنامجي الاختبارات والبلاك بورد */
         const cb = courseButtonLevel(a.id); if (f && cb && extra !== 'use' && myCourseRole(f.id)) extra = cb === 'use' ? 'use' : 'view';
+        const ld = leadAppLevel(a); if (ld === 'use') extra = 'use'; else if (ld === 'view' && extra === 'none') extra = 'view';   /* الملف 90 */
         return [a.id, extra === 'use' ? 'use' : (extra === 'view' || base === 'view' || ent === 'view') ? 'view' : 'none']; })),
       duties: f ? T.org_app_duties.filter((d) => d.faculty_id === f.id).reduce((m, d) => { (m[d.app_id] = m[d.app_id] || []).push({ duty: d.duty, program_id: d.program_id || null }); return m; }, {}) : {},
       global: globalFor(ME) }; };
@@ -329,6 +330,14 @@
     T.org_units.filter((u) => u.entry_app === app && u.status === 'active' && T.org_members.some((m) => m.unit_id === u.id && m.faculty_id === f.id && activeR(m))).forEach((u) => {
       const c = (units || {})[u.id] || capsFor(ME, u.id); if (c.manage) best = 'manage'; else if (c.write && best !== 'manage') best = 'use'; else if (c.read && best === 'none') best = 'view'; });
     return best; };
+  /* الملف 90: الأنظمة للقياديين، وإصدار المهام، وأسماء الحسابات التجريبية */
+  const leadOnD = () => ((T.org_settings[0] || {}).data || {}).leadTasks !== false;
+  const leadAppLevel = (a) => { const d = (T.org_settings[0] || {}).data || {}, b = d.courseButtons || {}; if (!leadOnD() || ![d.schedulesApp, d.wfExamsApp, d.wfSurveysApp, d.wfReadyApp, d.wfTrainApp, b.file, b.exam, b.bb].includes(a.id)) return 'none';
+    if (leadershipOf(ME, true)) return a.id === d.wfTrainApp ? 'use' : 'view'; if (dashHead(ME)) return 'view'; return leadershipOf(ME, false) && leaderOver(a.unit_id) ? 'view' : 'none'; };
+  R.leader_task_new = ({ p_unit, p_faculty, p_title, p_body, p_due, p_priority }) => { if (!leadOnD()) throw new Error('«مهامي القيادية» موقوفة من الإعدادات.'); if (!leaderOver(p_unit)) throw new Error('هذه الجهة ليست ضمن جهاتك.'); const f = T.faculty.find((x) => x.id === p_faculty);
+    if (!f || !(f.department_id === p_unit || T.org_members.some((m) => m.unit_id === p_unit && m.faculty_id === f.id && activeR(m)))) throw new Error('المكلَّف ليس من أعضاء هذه الجهة.');
+    const id = uuid(); T.org_requests.push({ id, unit_id: p_unit, kind: 'task', title: p_title, body: p_body || '', status: 'new', priority: p_priority || 'normal', assignee_faculty: p_faculty, due_date: p_due || null, comments: [], attachments: [], archived: false, archived_at: null, created_by: ME, created_at: nowISO(), updated_at: nowISO() }); return id; };
+  R.demo_account_rename = ({ p_app_id, p_username, p_name }) => { if (!(prof(ME) || {}).is_admin) throw new Error('لمدير النظام فقط.'); const p = prof(p_app_id); if (!p || !/@demo\.invalid$/.test(p.email)) throw new Error('هذا التعديل للحسابات التجريبية فقط.'); p.username = p_username; p.name = p_name; const f = T.faculty.find((x) => x.profile_app_id === p_app_id); if (f) f.name_ar = p_name; return null; };
   const courseButtonLevel = (id) => { const b = ((T.org_settings[0] || {}).data || {}).courseButtons || {}; return b.file === id ? 'use' : Object.values(b).includes(id) ? 'view' : null; };
   /* صلاحية قوية على البرنامج: من الجهة أو استثناء أو دور عام — لا من الدور في المقرر وحده */
   const appStrong = (app) => { const p = prof(ME), f = T.faculty.find((x) => x.profile_app_id === ME), a = T.org_apps.find((x) => x.id === app); if (p.is_admin) return true;
