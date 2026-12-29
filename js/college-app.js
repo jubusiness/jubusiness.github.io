@@ -365,7 +365,7 @@
     const v = $('#view');
     v.innerHTML = (DEMO && !flush ? '<div class="banner">نسخة تجريبية ببيانات وهمية: جرّب كل الشاشات، ولا يُحفظ شيء بعد إعادة تحميل الصفحة.</div>' : '') +
       (PS.view ? '<div class="banner pii-note">وضع عرض الأسماء (المفتاح محمَّل في هذا المتصفح فقط): الحفظ معطّل. أوقفه من «الترميز المؤقت».</div>' : '') +
-      (PII_PAGES.includes(page) || (page === 'mine' && MF.tab === 'adv') ? PII_NOTE : '') +
+      (piiOn() && (PII_PAGES.includes(page) || (page === 'mine' && MF.tab === 'adv')) ? PII_NOTE : '') +
       (flush || ['saqr', 'engines', 'grads'].includes(page) ? '' : `<div class="pghead page-hero"><div class="ph-t"><h1>${esc(title)}</h1>${PAGE_DESC[page] ? `<p>${esc(PAGE_DESC[page])}</p>` : ''}<div class="ph-chips">${PAGE_DESC[page] ? heroChips() : ''}</div></div>${NAV_OF[page] === 'settings' && viewRole() !== 'staff' ? `<button class="btn sm noprint" onclick="C.go('settings')">${icon('back')}الإعدادات</button>` : ''}</div>`) +
       '<div id="printHead" class="printhead"></div><div id="pg"></div>';
     const fn = { home: pgHome, choose: pgChoose, leadtasks: pgLeadTasks, sysbb: pgSysBb, posunits: () => pgComms(true), college: pgCollege, vices: () => pgList(['leadership', 'administration'], true), depts: () => pgList(['department']), units: () => pgList(['unit']), committees: () => pgList(['committee']),
@@ -639,6 +639,10 @@
     ${[['ifSplit', 'فصل العمل التدريسي عن الإداري', 'لصاحب منصب له شعب: التنبيهات والمهام التدريسية في «أعمالي كعضو»، والبقية في واجهة القيادة.'], ['leadTasks', 'إظهار «مهامي القيادية»', 'الاعتمادات والمهام وإصدار مهمة جديدة والأنظمة. الإيقاف يعيد «جهاتي القيادية» ويغلق الأنظمة المفتوحة لهم بالمنصب.']].map(([k, t, d]) => `<label class="row" style="gap:10px;align-items:flex-start;padding:8px 0"><input type="checkbox" id="fp_${k}" ${(S.settings || {})[k] !== false ? 'checked' : ''} style="margin-top:4px"><span class="grow"><b>${t}</b><span class="small muted" style="display:block">${d}</span></span></label>`).join('')}
     <div class="row" style="margin-top:8px"><button class="btn pri" onclick="C.faceSave(this)">حفظ</button></div></div>`;
   C.faceSave = (btn) => busy(btn, async () => { if (!isAdmin()) throw new Error('لمدير النظام فقط.'); const d = Object.assign({}, S.settings, { ifSplit: $('#fp_ifSplit').checked, leadTasks: $('#fp_leadTasks').checked }); await D.update('org_settings', { data: d }, { eq: { id: 1 } }); S.settings = d; renderShell(); toast('حُفظ.'); });
+  const piiPanel = () => `<div class="panel" style="margin-top:14px"><h3 style="margin:0 0 4px">تنبيه حماية البيانات</h3>
+    <label class="row" style="gap:10px;align-items:flex-start;padding:8px 0"><input type="checkbox" id="fp_piiNote" ${piiOn() ? 'checked' : ''} style="margin-top:4px"><span class="grow"><b>إظهار تنبيه «يُمنع عرض هذه البيانات على الشاشات…»</b><span class="small muted" style="display:block">شريط أعلى صفحات قائمة العميد والإرشاد والترميز، وفوق برامج الاختبارات والجاهزية والتدريب. موقوف أثناء التجربة، ويُشغَّل عند النقل إلى خادم الجامعة.</span></span></label>
+    <div class="row" style="margin-top:8px"><button class="btn pri" onclick="C.piiSave(this)">حفظ</button></div></div>`;
+  C.piiSave = (btn) => busy(btn, async () => { if (!isAdmin()) throw new Error('لمدير النظام فقط.'); const d = Object.assign({}, S.settings, { piiNote: $('#fp_piiNote').checked }); await D.update('org_settings', { data: d }, { eq: { id: 1 } }); S.settings = d; toast('حُفظ.'); });
   const utPanel = () => `<div class="panel" style="margin-top:14px"><h3 style="margin:0 0 4px">تبويبات صفحة الوحدة أو اللجنة</h3><p class="small muted" style="margin:0 0 10px">ما يراه رئيس الجهة وعضوها. إخفاء التبويب لا يحذف محتواه ولا يغيّر الصلاحيات، ومدير النظام يرى كل التبويبات دائمًا.</p>
     <div class="tw"><table><tr><th>التبويب</th><th>رئيس الجهة</th><th>العضو</th></tr>${UT.map(([k, t]) => `<tr><td>${t}</td>${['head', 'member'].map((r) => `<td><input type="checkbox" data-ut="${r}|${k}" aria-label="${t}" ${k === 'tasks' ? 'checked disabled' : utSet(r).includes(k) ? 'checked' : ''}></td>`).join('')}</tr>`).join('')}</table></div>
     <div class="row" style="margin-top:12px"><button class="btn pri" onclick="C.utSave(this)">حفظ التبويبات</button></div></div>`;
@@ -2717,7 +2721,7 @@
         <div class="formgrid"><label class="f">آخر موعد لتسليم ملف المقرر (الفصل الحالي)<input type="date" id="al_due" value="${attr(al.fileDue || '')}"></label>
           <label class="f">يبدأ التنبيه قبل الموعد بـ (يوم)<input type="number" id="al_lead" min="0" max="60" value="${attr(al.leadDays)}"></label></div>`; })()}
       <p class="small muted">تُضغط الصور تلقائيًا وتُحفظ مع إعدادات النظام، فتنتقل مع النسخة الشاملة عند النقل.</p>
-      <div class="row" style="margin-top:12px"><button class="btn pri" onclick="C.idSave(this)">حفظ الهوية</button></div></div>${facePanel()}${utPanel()}${hlPanel()}`;
+      <div class="row" style="margin-top:12px"><button class="btn pri" onclick="C.idSave(this)">حفظ الهوية</button></div></div>${facePanel()}${piiPanel()}${utPanel()}${hlPanel()}`;
   }
   const thRead = () => { const g = (k) => document.getElementById('th_' + k); if (!g('primary')) return null; const t = {}; ['primary', 'bar', 'frame1', 'frame2'].forEach((k) => { t[k] = g(k).value; }); return t; };
   const idKeep = () => { ['iU:university', 'iUe:universityEn', 'iC:collegeShort', 'iCf:collegeName', 'iS:slogan', 'iF:footer', 'iA:about'].forEach((p) => { const [i, k] = p.split(':'); const e = document.getElementById(i); if (e) IDN[k] = e.value.trim(); }); const t = thRead(); if (t) IDN.theme = Object.assign({}, (S.settings.theme || {}), t);
@@ -3104,7 +3108,7 @@ window.storage={get:function(k){return Promise.resolve(m.has(k)?{key:k,value:m.g
       <b>${esc(a.name)}</b><span class="small muted">الإصدار ${esc(v.version || '—')}</span><span id="appSync" class="small muted"></span><span class="grow"></span>
       <button class="btn sm" onclick="C.refresh()">إعادة تحميل</button><button class="btn sm" onclick="document.getElementById('apphost').classList.toggle('full')">ملء الشاشة</button>
       ${tl.length ? `<button class="btn sm pri" onclick="C.appForms('${a.id}')">${icon('form')}النماذج (${tl.length})</button>` : ''}${isAdmin() ? `<button class="btn sm" onclick="C.appDl('${a.id}')">تنزيل النسخة</button><button class="btn sm" onclick="C.appUpload('${a.id}')">رفع تحديث</button>` : ''}</div>
-      ${piiApp(a) ? PII_NOTE : ''}<div class="app-wait">جارٍ فتح البرنامج…</div><iframe id="appFrame" title="${attr(a.name)}" sandbox="${APP_SANDBOX}" allow="clipboard-read; clipboard-write; fullscreen"></iframe></div>`;
+      ${piiOn() && piiApp(a) ? PII_NOTE : ''}<div class="app-wait">جارٍ فتح البرنامج…</div><iframe id="appFrame" title="${attr(a.name)}" sandbox="${APP_SANDBOX}" allow="clipboard-read; clipboard-write; fullscreen"></iframe></div>`;
   }
 
   C.appForms = (id) => { const a = S.apps.find((x) => x.id === id); const u = unit(a.unit_id); const tl = TPLS.filter((t) => t.app_id === id && t.active);
@@ -3215,6 +3219,8 @@ window.storage={get:function(k){return Promise.resolve(m.has(k)?{key:k,value:m.g
 
   /* المرحلة 5: حماية الاستيراد أثناء الترميز، وتنبيه التعميم، ووضع عرض الأسماء محليًا */
   const PII_NOTE = '<div class="banner pii-note">يُمنع عرض هذه البيانات على الشاشات أو مشاركتها عبر منصات التواصل – تعميم مكتب إدارة البيانات 1448/05/23هـ</div>';
+  /* موقوف افتراضيًا؛ مفتاحه org_settings.data.piiNote من «الهوية والواجهة». يُشغَّل عند النقل إلى خادم الجامعة (migration/README.md) */
+  const piiOn = () => (S.settings || {}).piiNote === true;
   const PII_PAGES = ['honor', 'advising', 'advunit', 'pseudo'];
   /* البرامج التي فيها بيانات طلاب: التدريب والجاهزية والاختبارات (من «المناصب»)، أو بالاسم */
   const piiApp = (a) => { const st = S.settings || {}; return [st.wfTrainApp, st.wfReadyApp, st.wfExamsApp].includes(a.id) || /تدريب|جاهزية|اختبار|إرشاد/.test(a.name || ''); };
@@ -3351,16 +3357,17 @@ window.storage={get:function(k){return Promise.resolve(m.has(k)?{key:k,value:m.g
     PS.plan = null; PS.log = null; out.insertAdjacentHTML('beforeend', `<p class="${errs ? 'bad' : ''}"><b>انتهى: ${n} صفًا${errs ? '، و' + errs + ' خطأ' : ''}.</b> نفّذ check_coding_counts.sql وقارن بأعداد ن0.</p>`);
     if (!errs) await C.reload(); else { qcClear(); toast("انتهى مع أخطاء؛ انظر الأسطر الحمراء.", true); }
   });
-  C.bkJson = (btn) => busy(btn, async () => { const l = (m) => { $('#bkLog').textContent = m; }; const b = await collect(val('bkF'), l);
+  const bkOnly = () => { if (!isAdmin()) throw new Error('النسخة الشاملة والاستعادة لمدير النظام فقط.'); };
+  C.bkJson = (btn) => busy(btn, async () => { bkOnly(); const l = (m) => { $('#bkLog').textContent = m; }; const b = await collect(val('bkF'), l);
     save('نسخة-نظام-الكلية-' + stamp() + '.json', JSON.stringify(b), 'application/json');
     const errs = Object.keys(b.errors); l('اكتملت: ' + Object.values(b.tables).reduce((a, x) => a + x.length, 0) + ' سجل من ' + BK.length + ' جدولًا و' + Object.keys(b.files).length + ' ملف.' +
       (errs.length ? ' تنبيه: تعذرت قراءة ' + errs.length + ' (' + errs.slice(0, 4).join('، ') + ')، والتفاصيل في الملف تحت errors.' : ''));
     if (errs.length) toast('تعذرت قراءة بعض الجداول أو الملفات؛ انظر السطر تحت الزر.', true); });
-  C.bkXlsx = (btn) => busy(btn, async () => { const b = await collect(false, () => {});
+  C.bkXlsx = (btn) => busy(btn, async () => { bkOnly(); const b = await collect(false, () => {});
     xlsxOut('نظام-الكلية-كل-الجداول-' + stamp() + '.xlsx', BK.map(([t]) => { const rows = b.tables[t]; const cols = rows.length ? Object.keys(rows[0]) : ['—'];
       return { name: t, head: cols, rows: rows.map((r) => cols.map((c) => r[c] == null ? '' : typeof r[c] === 'object' ? JSON.stringify(r[c]) : r[c])) }; })); });
   const sqlVal = (v) => v === null || v === undefined ? 'null' : typeof v === 'boolean' ? (v ? 'true' : 'false') : typeof v === 'number' ? String(v) : typeof v === 'object' ? "'" + JSON.stringify(v).replace(/'/g, "''") + "'::jsonb" : "'" + String(v).replace(/'/g, "''") + "'";
-  C.bkSql = (btn) => busy(btn, async () => { const b = await collect(false, () => {}); if (Object.keys(b.errors).length) throw new Error('تعذرت قراءة: ' + Object.keys(b.errors).join('، '));
+  C.bkSql = (btn) => busy(btn, async () => { bkOnly(); const b = await collect(false, () => {}); if (Object.keys(b.errors).length) throw new Error('تعذرت قراءة: ' + Object.keys(b.errors).join('، '));
     let s = '-- بيانات نظام إدارة كلية الأعمال — ' + b.at + '\n-- نفّذ ملفات مجلد database بالترتيب (1 إلى آخر رقم) أولًا، ثم هذا الملف.\n' +
       '-- جدول profiles مرتبط بحسابات الدخول (auth.users) ولا يحوي كلمات مرور؛ انظر دليل النقل لإعادة ربطه بحسابات الجامعة.\nbegin;\nset session_replication_role = replica; -- تعطيل المشغلات أثناء النقل\n';
     for (const [t] of BK) { let rows = b.tables[t]; if (!rows.length) continue; if (t === 'org_units') rows = sortUnits(rows);
@@ -3371,6 +3378,7 @@ window.storage={get:function(k){return Promise.resolve(m.has(k)?{key:k,value:m.g
     s += '\nset session_replication_role = default;\ncommit;\n'; save('نظام-الكلية-بيانات-' + stamp() + '.sql', s, 'text/plain'); });
   const sortUnits = (rows) => { const by = new Map(rows.map((r) => [r.id, r])); const depth = (r, n = 0) => (r.parent_id && by.has(r.parent_id) && n < 60 ? depth(by.get(r.parent_id), n + 1) + 1 : 0); return rows.slice().sort((a, b) => depth(a) - depth(b)); };
   C.bkRestore = async (btn) => {
+    if (!isAdmin()) return toast('النسخة الشاملة والاستعادة لمدير النظام فقط.', true);
     const f = $('#rsF').files[0]; if (!f) return toast('اختر ملف النسخة.', true);
     if (!(await confirmBox('بدء الاستعادة', `<p>ستُستعاد البيانات بطريقة «${val('rsM') === 'add' ? 'إضافة المفقود فقط' : 'إضافة المفقود واستبدال المطابق'}». يُفضل تنزيل نسخة شاملة من الوضع الحالي أولًا. متابعة؟</p>`, 'بدء الاستعادة'))) return;
     await busy(btn, async () => {
@@ -3855,6 +3863,8 @@ window.storage={get:function(k){return Promise.resolve(m.has(k)?{key:k,value:m.g
       <div class="stat-row"><div class="stat-card violet"><b>${n}</b><span>أبحاث (وهمية)</span></div><div class="stat-card green"><b>${c}</b><span>استشهادات (وهمية)</span></div><div class="stat-card orange"><b>${h}</b><span>مؤشر h (وهمي)</span></div></div>
       <h3>عناوين تجريبية</h3><ol>${[0, 1, 2, 3].map((i) => `<li>${esc(W[(seed + i) % W.length])} <span class="small muted">— عنوان وهمي، ${2025 - i}</span></li>`).join('')}</ol><button class="btn pri" onclick="window.close();location.href=location.pathname+location.search">إلى الموقع</button></div>`; }
   function showLogin(msg) {
+    /* لا يبقى ملف أي برنامج على الجهاز بعد الخروج أو انتهاء الجلسة */
+    try { if (window.caches) caches.delete('college-apps-v1').catch(() => 0); } catch (e) { /* لا ذاكرة */ }
     S.me = null; const app = $('#app'); app.classList.remove('hidden'); app.classList.add('guest');
     $('#side').innerHTML = ''; $('#main').classList.add('flush');
     $('#topbar').innerHTML = `<span class="ttl gttl">نظام إدارة الكلية</span><span class="grow"></span>`;
